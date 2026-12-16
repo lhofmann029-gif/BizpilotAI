@@ -1,6 +1,14 @@
 import { useEffect, useRef } from 'react';
 
-interface SmokeParticle {
+interface TrailNode {
+  x: number;
+  y: number;
+  width: number;
+  life: number;
+  maxLife: number;
+}
+
+interface LiquidDroplet {
   x: number;
   y: number;
   vx: number;
@@ -10,22 +18,21 @@ interface SmokeParticle {
   alpha: number;
   life: number;
   maxLife: number;
-  hue: 'emerald' | 'mint';
+  bright: boolean;
 }
 
 export function CursorAuroraCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    const prefersReducedMotion = window.matchMedia(
-      '(prefers-reduced-motion: reduce)'
-    ).matches;
-    if (prefersReducedMotion) return;
-
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
+
+    const reducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches;
 
     let width = window.innerWidth;
     let height = window.innerHeight;
@@ -37,40 +44,55 @@ export function CursorAuroraCanvas() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
     resize();
     window.addEventListener('resize', resize, { passive: true });
 
-    const particles: SmokeParticle[] = [];
-    const MAX_PARTICLES = 64;
+    const nodes: TrailNode[] = [];
+    const droplets: LiquidDroplet[] = [];
+    const MAX_NODES = reducedMotion ? 28 : 56;
+    const MAX_DROPLETS = reducedMotion ? 24 : 68;
 
     let targetX = width * 0.5;
     let targetY = height * 0.35;
     let smoothX = targetX;
     let smoothY = targetY;
     let hasMoved = false;
+    let smoothSpeed = 0;
 
-    const spawnParticle = (x: number, y: number, vxBias = 0, vyBias = 0) => {
-      if (particles.length >= MAX_PARTICLES) {
-        particles.shift();
+    const pushNode = (x: number, y: number, speed: number) => {
+      if (nodes.length >= MAX_NODES) {
+        nodes.shift();
+      }
+      const velocityWidth = Math.min(58, Math.max(22, 24 + speed * 0.7));
+      nodes.push({
+        x,
+        y,
+        width: velocityWidth,
+        life: 0,
+        maxLife: reducedMotion ? 34 : 54,
+      });
+    };
+
+    const spawnDroplet = (x: number, y: number, vxBias: number, vyBias: number) => {
+      if (droplets.length >= MAX_DROPLETS) {
+        droplets.shift();
       }
       const angle = Math.random() * Math.PI * 2;
-      const speed = 0.15 + Math.random() * 0.45;
-      particles.push({
-        x: x + (Math.random() - 0.5) * 8,
-        y: y + (Math.random() - 0.5) * 8,
-        vx: Math.cos(angle) * speed + vxBias * 0.12,
-        vy: Math.sin(angle) * speed - 0.25 + vyBias * 0.12,
-        radius: 18 + Math.random() * 14,
-        maxRadius: 68 + Math.random() * 44,
-        alpha: 0.14 + Math.random() * 0.08,
+      const drift = 0.25 + Math.random() * 0.65;
+      droplets.push({
+        x: x + (Math.random() - 0.5) * 20,
+        y: y + (Math.random() - 0.5) * 20,
+        vx: Math.cos(angle) * drift + vxBias * 0.12,
+        vy: Math.sin(angle) * drift + vyBias * 0.12 - 0.2,
+        radius: 18 + Math.random() * 18,
+        maxRadius: 56 + Math.random() * 54,
+        alpha: 0.44 + Math.random() * 0.34,
         life: 0,
-        maxLife: 48 + Math.random() * 26,
-        hue: Math.random() > 0.45 ? 'emerald' : 'mint',
+        maxLife: 46 + Math.random() * 30,
+        bright: Math.random() > 0.45,
       });
     };
 
@@ -81,6 +103,7 @@ export function CursorAuroraCanvas() {
         smoothX = targetX;
         smoothY = targetY;
         hasMoved = true;
+        pushNode(smoothX, smoothY, 8);
       }
     };
 
@@ -95,16 +118,18 @@ export function CursorAuroraCanvas() {
         const dy = targetY - smoothY;
         const dist = Math.hypot(dx, dy);
 
-        smoothX += dx * 0.24;
-        smoothY += dy * 0.24;
+        smoothX += dx * 0.32;
+        smoothY += dy * 0.32;
+        smoothSpeed = smoothSpeed * 0.72 + dist * 0.28;
 
-        if (dist > 2) {
-          const steps = Math.min(3, Math.max(1, Math.floor(dist / 16)));
-          for (let s = 0; s < steps; s++) {
-            const t = (s + 1) / steps;
-            spawnParticle(
-              smoothX - dx * (1 - t) * 0.5,
-              smoothY - dy * (1 - t) * 0.5,
+        if (dist > 1.2) {
+          pushNode(smoothX, smoothY, smoothSpeed);
+          const dropletCount = Math.min(3, Math.max(1, Math.floor(dist / 16)));
+          for (let i = 0; i < dropletCount; i++) {
+            const t = (i + 1) / dropletCount;
+            spawnDroplet(
+              smoothX - dx * (1 - t) * 0.45,
+              smoothY - dy * (1 - t) * 0.45,
               dx * 0.08,
               dy * 0.08
             );
@@ -112,59 +137,107 @@ export function CursorAuroraCanvas() {
         }
       }
 
-      // Soft ambient cursor glow
-      if (hasMoved) {
-        const aura = ctx.createRadialGradient(smoothX, smoothY, 0, smoothX, smoothY, 130);
-        aura.addColorStop(0, 'rgba(52, 211, 153, 0.10)');
-        aura.addColorStop(0.45, 'rgba(16, 185, 129, 0.04)');
-        aura.addColorStop(1, 'rgba(4, 11, 24, 0)');
-        ctx.fillStyle = aura;
-        ctx.beginPath();
-        ctx.arc(smoothX, smoothY, 130, 0, Math.PI * 2);
-        ctx.fill();
+      // Age trail nodes and remove expired
+      for (let i = nodes.length - 1; i >= 0; i--) {
+        nodes[i].life += 1;
+        if (nodes[i].life >= nodes[i].maxLife) {
+          nodes.splice(i, 1);
+        }
       }
 
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.life += 1;
-
-        if (p.life >= p.maxLife) {
-          particles.splice(i, 1);
+      // 1. Soft radial liquid droplets (#34d399 and #a7f3d0)
+      for (let i = droplets.length - 1; i >= 0; i--) {
+        const d = droplets[i];
+        d.life += 1;
+        if (d.life >= d.maxLife) {
+          droplets.splice(i, 1);
           continue;
         }
 
-        const progress = p.life / p.maxLife;
+        const progress = d.life / d.maxLife;
         const easeOut = 1 - Math.pow(1 - progress, 2);
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vx *= 0.985;
-        p.vy *= 0.985;
+        d.x += d.vx;
+        d.y += d.vy;
+        d.vx *= 0.96;
+        d.vy *= 0.96;
 
-        const currentRadius = p.radius + (p.maxRadius - p.radius) * easeOut;
-        const fade = Math.sin(progress * Math.PI) * (1 - progress * 0.35);
-        const currentAlpha = p.alpha * Math.max(0, fade);
+        const r = d.radius + (d.maxRadius - d.radius) * easeOut;
+        const fade = Math.pow(1 - progress, 1.5);
+        const alpha = d.alpha * fade;
 
-        const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, currentRadius);
-        if (p.hue === 'emerald') {
-          grad.addColorStop(0, `rgba(16, 185, 129, ${currentAlpha})`);
-          grad.addColorStop(0.45, `rgba(16, 185, 129, ${currentAlpha * 0.45})`);
-          grad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+        const grad = ctx.createRadialGradient(d.x, d.y, 0, d.x, d.y, r);
+        if (d.bright) {
+          grad.addColorStop(0, `rgba(167, 243, 208, ${alpha})`);
+          grad.addColorStop(0.45, `rgba(52, 211, 153, ${alpha * 0.65})`);
+          grad.addColorStop(1, 'rgba(52, 211, 153, 0)');
         } else {
-          grad.addColorStop(0, `rgba(52, 211, 153, ${currentAlpha})`);
-          grad.addColorStop(0.45, `rgba(52, 211, 153, ${currentAlpha * 0.4})`);
+          grad.addColorStop(0, `rgba(52, 211, 153, ${alpha})`);
+          grad.addColorStop(0.5, `rgba(52, 211, 153, ${alpha * 0.4})`);
           grad.addColorStop(1, 'rgba(52, 211, 153, 0)');
         }
 
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, currentRadius, 0, Math.PI * 2);
+        ctx.arc(d.x, d.y, r, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      ctx.restore();
+      // 2. Smooth connected liquid metaball/ribbon stroke along cursor path
+      if (nodes.length >= 2) {
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        for (let i = 1; i < nodes.length; i++) {
+          const prev = nodes[i - 1];
+          const curr = nodes[i];
+          const next = nodes[i + 1] ?? curr;
+
+          const midX = (curr.x + next.x) * 0.5;
+          const midY = (curr.y + next.y) * 0.5;
+
+          const lifeRatio = 1 - curr.life / curr.maxLife;
+          const headTaper = i / nodes.length;
+          const strength = Math.max(0, lifeRatio * (0.25 + headTaper * 0.75));
+          const strokeWidth = Math.max(2, curr.width * strength);
+
+          // Outer mint-emerald liquid mercury ribbon (#34d399)
+          ctx.beginPath();
+          ctx.moveTo(prev.x, prev.y);
+          ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
+          ctx.lineWidth = strokeWidth;
+          ctx.strokeStyle = `rgba(52, 211, 153, ${0.72 * strength})`;
+          ctx.stroke();
+
+          // Inner crisp white-green core filament (#a7f3d0)
+          ctx.beginPath();
+          ctx.moveTo(prev.x, prev.y);
+          ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
+          ctx.lineWidth = Math.max(1.5, strokeWidth * 0.46);
+          ctx.strokeStyle = `rgba(167, 243, 208, ${0.9 * strength})`;
+          ctx.stroke();
+        }
+      }
+
+      // 3. Smooth leading liquid mercury droplet at cursor tip
+      if (hasMoved) {
+        const tipRadius = Math.min(72, 40 + smoothSpeed * 0.58);
+        const tipGrad = ctx.createRadialGradient(
+          smoothX,
+          smoothY,
+          0,
+          smoothX,
+          smoothY,
+          tipRadius
+        );
+        tipGrad.addColorStop(0, 'rgba(167, 243, 208, 0.92)');
+        tipGrad.addColorStop(0.42, 'rgba(52, 211, 153, 0.65)');
+        tipGrad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+        ctx.fillStyle = tipGrad;
+        ctx.beginPath();
+        ctx.arc(smoothX, smoothY, tipRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       frameId = window.requestAnimationFrame(render);
     };
 
@@ -181,7 +254,7 @@ export function CursorAuroraCanvas() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="fixed inset-0 pointer-events-none z-0 no-print"
+      className="fixed inset-0 w-screen h-screen pointer-events-none z-50 mix-blend-difference no-print"
     />
   );
 }

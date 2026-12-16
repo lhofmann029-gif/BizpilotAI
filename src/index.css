@@ -12,7 +12,8 @@
   body {
     font-family: var(--font-sans);
     color: #f8fafc;
-    background: linear-gradient(160deg, #040b18 0%, #071329 50%, #0a192f 100%);
+    background-color: #040b18;
+    background-image: linear-gradient(160deg, #040b18 0%, #071329 55%, #0a192f 100%);
     min-height: 100%;
   }
 
