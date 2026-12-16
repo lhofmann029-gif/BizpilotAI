@@ -1,0 +1,140 @@
+export type BrandTone = 'Friendly' | 'Luxury' | 'Direct' | 'Urgent';
+
+export type ToolId =
+  | 'social'
+  | 'review'
+  | 'followup'
+  | 'ads'
+  | 'sop'
+  | 'prompt'
+  | 'vault';
+
+export interface BusinessProfile {
+  businessName: string;
+  industry: string;
+  location: string;
+  servicesAndPricing: string;
+  brandTone: BrandTone;
+}
+
+export type VaultCategory =
+  | 'Social Media'
+  | 'Review Replies'
+  | 'Lead Follow-Up'
+  | 'Ads & Offers'
+  | 'Staff SOPs'
+  | 'AI Prompts';
+
+export interface SavedVaultItem {
+  id: string;
+  category: VaultCategory;
+  title: string;
+  subtitle: string;
+  content: string;
+  createdAt: string;
+  businessName: string;
+}
+
+// Tool 1: Social Media & Content Engine
+export interface SocialPost {
+  day: number;
+  theme: string;
+  format: string;
+  reelHook: string;
+  caption: string;
+  hashtags: string[];
+  localPromoIdea: string;
+}
+
+export interface SocialEngineResult {
+  strategySummary: string;
+  posts: SocialPost[];
+}
+
+// Tool 2: 5-Star Google Review Responder
+export interface ReviewResponseOption {
+  style: string;
+  label: string;
+  body: string;
+  seoKeywordsUsed: string[];
+}
+
+export interface ReviewResponderResult {
+  sentimentSummary: string;
+  responses: ReviewResponseOption[];
+}
+
+// Tool 3: Lead Follow-Up & Cold Outreach Writer
+export interface FollowUpTouchpoint {
+  timing: string;
+  channel: string;
+  subject: string;
+  message: string;
+  goal: string;
+}
+
+export interface LeadFollowUpResult {
+  sequenceTitle: string;
+  strategyNote: string;
+  touchpoints: FollowUpTouchpoint[];
+}
+
+// Tool 4: Website, Ad & Offer Copywriter
+export interface MetaAdVariation {
+  angle: string;
+  primaryText: string;
+  headline: string;
+  callToAction: string;
+}
+
+export interface LandingHeadline {
+  headline: string;
+  subheadline: string;
+  proofLine: string;
+}
+
+export interface SeasonalOffer {
+  offerName: string;
+  hook: string;
+  terms: string;
+  urgencyLine: string;
+}
+
+export interface AdOfferResult {
+  angleSummary: string;
+  metaAds: MetaAdVariation[];
+  landingHeadlines: LandingHeadline[];
+  seasonalOffers: SeasonalOffer[];
+}
+
+// Tool 5: Staff SOP & Training Checklist Builder
+export interface SopChecklistStep {
+  stepNumber: number;
+  action: string;
+  detail: string;
+  verifyCriteria: string;
+}
+
+export interface SopScript {
+  situation: string;
+  scriptText: string;
+}
+
+export interface StaffSopResult {
+  title: string;
+  purpose: string;
+  roleOwner: string;
+  estimatedTime: string;
+  checklist: SopChecklistStep[];
+  scripts: SopScript[];
+  qualityStandards: string[];
+}
+
+// Tool 6: Master AI Prompt Architect
+export interface PromptArchitectResult {
+  promptTitle: string;
+  targetModel: string;
+  whyItWorks: string;
+  masterPrompt: string;
+  usageTips: string[];
+}
