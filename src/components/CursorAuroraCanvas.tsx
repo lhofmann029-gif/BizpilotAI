@@ -61,6 +61,8 @@ export function CursorAuroraCanvas() {
     let smoothY = targetY;
     let hasMoved = false;
     let smoothSpeed = 0;
+    let tipOpacity = 0;
+    let isTouchActive = false;
 
     const pushNode = (x: number, y: number, speed: number) => {
       if (nodes.length >= MAX_NODES) {
@@ -96,18 +98,45 @@ export function CursorAuroraCanvas() {
       });
     };
 
-    const handleMouseMove = (e: MouseEvent) => {
-      targetX = e.clientX;
-      targetY = e.clientY;
-      if (!hasMoved) {
+    const feedPointer = (clientX: number, clientY: number, resetOrigin = false) => {
+      targetX = clientX;
+      targetY = clientY;
+      tipOpacity = 1;
+      if (!hasMoved || resetOrigin) {
         smoothX = targetX;
         smoothY = targetY;
         hasMoved = true;
-        pushNode(smoothX, smoothY, 8);
+        pushNode(smoothX, smoothY, 10);
+        spawnDroplet(smoothX, smoothY, 0, 0);
       }
     };
 
+    const handleMouseMove = (e: MouseEvent) => {
+      isTouchActive = false;
+      feedPointer(e.clientX, e.clientY);
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (!e.touches || e.touches.length === 0) return;
+      isTouchActive = true;
+      feedPointer(e.touches[0].clientX, e.touches[0].clientY, true);
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (!e.touches || e.touches.length === 0) return;
+      isTouchActive = true;
+      feedPointer(e.touches[0].clientX, e.touches[0].clientY);
+    };
+
+    const handleTouchEnd = () => {
+      isTouchActive = false;
+    };
+
     window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    window.addEventListener('touchstart', handleTouchStart, { passive: true });
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchend', handleTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', handleTouchEnd, { passive: true });
 
     let frameId = 0;
     const render = () => {
@@ -218,24 +247,29 @@ export function CursorAuroraCanvas() {
         }
       }
 
-      // 3. Smooth leading liquid mercury droplet at cursor tip
+      // 3. Smooth leading liquid mercury droplet at cursor/finger tip
       if (hasMoved) {
-        const tipRadius = Math.min(72, 40 + smoothSpeed * 0.58);
-        const tipGrad = ctx.createRadialGradient(
-          smoothX,
-          smoothY,
-          0,
-          smoothX,
-          smoothY,
-          tipRadius
-        );
-        tipGrad.addColorStop(0, 'rgba(167, 243, 208, 0.92)');
-        tipGrad.addColorStop(0.42, 'rgba(52, 211, 153, 0.65)');
-        tipGrad.addColorStop(1, 'rgba(52, 211, 153, 0)');
-        ctx.fillStyle = tipGrad;
-        ctx.beginPath();
-        ctx.arc(smoothX, smoothY, tipRadius, 0, Math.PI * 2);
-        ctx.fill();
+        if (!isTouchActive && tipOpacity > 0.01) {
+          tipOpacity *= 0.94;
+        }
+        if (tipOpacity > 0.01) {
+          const tipRadius = Math.min(72, 40 + smoothSpeed * 0.58);
+          const tipGrad = ctx.createRadialGradient(
+            smoothX,
+            smoothY,
+            0,
+            smoothX,
+            smoothY,
+            tipRadius
+          );
+          tipGrad.addColorStop(0, `rgba(167, 243, 208, ${0.92 * tipOpacity})`);
+          tipGrad.addColorStop(0.42, `rgba(52, 211, 153, ${0.65 * tipOpacity})`);
+          tipGrad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+          ctx.fillStyle = tipGrad;
+          ctx.beginPath();
+          ctx.arc(smoothX, smoothY, tipRadius, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       frameId = window.requestAnimationFrame(render);
@@ -247,6 +281,10 @@ export function CursorAuroraCanvas() {
       window.cancelAnimationFrame(frameId);
       window.removeEventListener('resize', resize);
       window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('touchstart', handleTouchStart);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', handleTouchEnd);
+      window.removeEventListener('touchcancel', handleTouchEnd);
     };
   }, []);
 
