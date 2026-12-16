@@ -13,15 +13,15 @@ interface StaffSopToolProps {
     title: string;
     subtitle: string;
     content: string;
-  }) => void;
+  }) => boolean | void;
 }
 
 const SOP_TYPES = [
   'Opening & Closing Checklist',
-  'Front-Desk Phone & Booking Script',
+  'Customer Phone & Inquiry Script',
   'Complaint & Refund Handling SOP',
-  'New Client Onboarding Flow',
-  'Weekly Inventory & Hygiene Audit',
+  'New Customer Onboarding Flow',
+  'Weekly Inventory & Quality Audit',
 ];
 
 export function StaffSopTool({
@@ -73,23 +73,23 @@ export function StaffSopTool({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl p-6 no-print">
-        <div className="pb-5 border-b border-slate-100">
-          <h2 className="text-xl font-bold text-slate-900">
-            Staff SOP & Training Checklist Builder
+      <div className="glass-card rounded-xl p-6 no-print">
+        <div className="pb-5 border-b border-slate-800/80">
+          <h2 className="text-xl font-bold text-slate-50">
+            Team SOP & Checklist Generator
           </h2>
-          <p className="text-sm text-slate-600 mt-1">
-            Create printable checklists, front-desk scripts, and complaint SOPs for{' '}
-            <span className="font-medium text-slate-800">{profile.businessName}</span>.
+          <p className="text-sm text-slate-300 mt-1">
+            Create step-by-step opening/closing checklists and employee training guides for{' '}
+            <span className="font-medium text-emerald-300">{profile.businessName}</span>.
           </p>
         </div>
 
         <form onSubmit={handleGenerate} className="mt-5 space-y-4">
           <div>
-            <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <span className="block text-xs font-semibold text-slate-200 mb-1.5">
               SOP Template Type
             </span>
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#040b18]/80 border border-slate-800 rounded-lg w-fit">
               {SOP_TYPES.map((type) => (
                 <button
                   key={type}
@@ -97,8 +97,8 @@ export function StaffSopTool({
                   onClick={() => setSopType(type)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     sopType === type
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-emerald-500 text-slate-950 font-semibold'
+                      : 'text-slate-300 hover:text-white'
                   }`}
                 >
                   {type}
@@ -110,17 +110,17 @@ export function StaffSopTool({
           <div>
             <label
               htmlFor="sop-notes"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
+              className="block text-xs font-semibold text-slate-200 mb-1.5"
             >
-              House Rules, Booking Software, or Specific Requirements (Optional)
+              House Rules, POS/Software, or Specific Requirements (Optional)
             </label>
             <textarea
               id="sop-notes"
               rows={3}
               value={customNotes}
               onChange={(e) => setCustomNotes(e.target.value)}
-              placeholder="e.g. Answer phones within 3 rings, collect a $50 deposit on new appointments, sanitize treatment rooms between every client."
-              className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 resize-y"
+              placeholder="e.g., Answer inquiries within 3 rings, reconcile the register at close, restock supplies, and log daily handoff notes."
+              className="w-full px-3.5 py-2.5 text-sm text-slate-100 bg-[#040b18]/80 border border-slate-700/80 rounded-lg placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 focus:border-emerald-400 resize-y"
             />
           </div>
 
@@ -128,12 +128,12 @@ export function StaffSopTool({
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Building Staff SOP...
+                  Building Team SOP...
                 </>
               ) : (
                 <>
@@ -149,40 +149,40 @@ export function StaffSopTool({
       {error && (
         <div
           role="alert"
-          className="bg-red-50 border border-red-200 text-red-800 rounded-xl px-5 py-4 text-sm"
+          className="bg-red-950/60 border border-red-500/40 text-red-200 rounded-xl px-5 py-4 text-sm"
         >
           {error}
         </div>
       )}
 
       {loading && (
-        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4 animate-pulse">
-          <div className="h-6 w-64 bg-slate-200 rounded" />
-          <div className="h-4 w-full bg-slate-100 rounded" />
-          <div className="h-40 w-full bg-slate-100 rounded" />
+        <div className="glass-card rounded-xl p-6 space-y-4 animate-pulse">
+          <div className="h-6 w-64 bg-slate-700 rounded" />
+          <div className="h-4 w-full bg-slate-800/80 rounded" />
+          <div className="h-40 w-full bg-slate-800/80 rounded" />
         </div>
       )}
 
       {!loading && result && (
-        <article className="bg-white border border-slate-200 rounded-xl p-6 space-y-6">
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200">
+        <article className="glass-card rounded-xl p-6 space-y-6">
+          <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-800/80">
             <div>
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <span className="font-semibold text-emerald-700">{result.roleOwner}</span>
+              <div className="flex items-center gap-2 text-xs text-slate-400">
+                <span className="font-semibold text-emerald-400">{result.roleOwner}</span>
                 <span aria-hidden="true">·</span>
                 <span>Est. {result.estimatedTime}</span>
                 <span aria-hidden="true">·</span>
                 <span>{profile.businessName}</span>
               </div>
-              <h3 className="text-xl font-bold text-slate-900 mt-1">{result.title}</h3>
-              <p className="text-sm text-slate-600 mt-1.5 max-w-3xl">{result.purpose}</p>
+              <h3 className="text-xl font-bold text-slate-50 mt-1">{result.title}</h3>
+              <p className="text-sm text-slate-300 mt-1.5 max-w-3xl">{result.purpose}</p>
             </div>
 
             <div className="flex items-center gap-2 no-print">
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-slate-800/80 border border-slate-700/80 hover:bg-slate-700/80 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 Print SOP
@@ -199,18 +199,18 @@ export function StaffSopTool({
           </div>
 
           <div className="space-y-3">
-            <h4 className="text-sm font-bold text-slate-900">Step-by-Step Checklist</h4>
-            <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+            <h4 className="text-sm font-bold text-slate-50">Step-by-Step Checklist</h4>
+            <div className="divide-y divide-slate-800/80 border border-slate-800/80 rounded-lg bg-[#040b18]/50">
               {result.checklist.map((step) => (
                 <div key={step.stepNumber} className="p-4 flex items-start gap-3.5">
-                  <div className="w-6 h-6 rounded border border-slate-300 bg-slate-50 text-xs font-mono font-semibold text-slate-700 flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                  <div className="w-6 h-6 rounded border border-emerald-400/40 bg-emerald-500/15 text-xs font-mono font-semibold text-emerald-300 flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                     {step.stepNumber}
                   </div>
                   <div className="space-y-1 min-w-0">
-                    <div className="text-sm font-semibold text-slate-900">{step.action}</div>
-                    <p className="text-sm text-slate-600 leading-relaxed">{step.detail}</p>
-                    <p className="text-xs text-slate-500">
-                      <span className="font-semibold text-slate-700">Verification: </span>
+                    <div className="text-sm font-semibold text-slate-50">{step.action}</div>
+                    <p className="text-sm text-slate-300 leading-relaxed">{step.detail}</p>
+                    <p className="text-xs text-slate-400">
+                      <span className="font-semibold text-slate-200">Verification: </span>
                       {step.verifyCriteria}
                     </p>
                   </div>
@@ -220,16 +220,16 @@ export function StaffSopTool({
           </div>
 
           {result.scripts?.length > 0 && (
-            <div className="space-y-3 pt-2 border-t border-slate-100">
-              <h4 className="text-sm font-bold text-slate-900">Word-for-Word Staff Scripts</h4>
+            <div className="space-y-3 pt-2 border-t border-slate-800/80">
+              <h4 className="text-sm font-bold text-slate-50">Word-for-Word Team Scripts</h4>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {result.scripts.map((sc, idx) => (
                   <div
                     key={idx}
-                    className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2"
+                    className="p-4 bg-[#040b18]/60 border border-slate-800 rounded-lg space-y-2"
                   >
-                    <div className="text-xs font-semibold text-slate-800">{sc.situation}</div>
-                    <p className="text-sm text-slate-700 italic leading-relaxed">
+                    <div className="text-xs font-semibold text-emerald-400">{sc.situation}</div>
+                    <p className="text-sm text-slate-200 italic leading-relaxed">
                       “{sc.scriptText}”
                     </p>
                   </div>
@@ -239,12 +239,12 @@ export function StaffSopTool({
           )}
 
           {result.qualityStandards?.length > 0 && (
-            <div className="space-y-2 pt-2 border-t border-slate-100">
-              <h4 className="text-sm font-bold text-slate-900">Team Quality Standards</h4>
-              <ul className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-slate-700">
+            <div className="space-y-2 pt-2 border-t border-slate-800/80">
+              <h4 className="text-sm font-bold text-slate-50">Team Quality Standards</h4>
+              <ul className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-slate-200">
                 {result.qualityStandards.map((std, idx) => (
                   <li key={idx} className="flex items-start gap-2">
-                    <span className="text-emerald-600 font-bold" aria-hidden="true">
+                    <span className="text-emerald-400 font-bold" aria-hidden="true">
                       ✓
                     </span>
                     <span>{std}</span>

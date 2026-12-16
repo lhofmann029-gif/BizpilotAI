@@ -51,11 +51,11 @@ export function CopySaveActions({
       <button
         type="button"
         onClick={handleCopy}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
       >
         {copied ? (
           <>
-            <Check className="w-3.5 h-3.5 text-emerald-600" />
+            <Check className="w-3.5 h-3.5 text-emerald-400" />
             Copied
           </>
         ) : (
@@ -71,8 +71,8 @@ export function CopySaveActions({
         onClick={handleSave}
         className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
           saved
-            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+            ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+            : 'bg-slate-900/60 border-slate-700/80 text-slate-200 hover:border-emerald-400/40 hover:text-emerald-300'
         }`}
       >
         {saved ? (

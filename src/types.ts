@@ -1,4 +1,4 @@
-export type BrandTone = 'Friendly' | 'Luxury' | 'Direct' | 'Urgent';
+export type BrandTone = 'Friendly' | 'Professional' | 'Bold' | 'Witty';
 
 export type ToolId =
   | 'social'
@@ -35,7 +35,19 @@ export interface SavedVaultItem {
   businessName: string;
 }
 
-// Tool 1: Social Media & Content Engine
+// Tool 1A: Video-to-Viral Reels & Social Engine
+export interface VideoReelsResult {
+  videoObservations: string;
+  onScreenHooks: string[];
+  captions: Array<{
+    style: string;
+    caption: string;
+  }>;
+  hashtags: string[];
+  suggestedCta: string;
+}
+
+// Tool 1B: Social Media & Content Calendar
 export interface SocialPost {
   day: number;
   theme: string;
@@ -51,7 +63,7 @@ export interface SocialEngineResult {
   posts: SocialPost[];
 }
 
-// Tool 2: 5-Star Google Review Responder
+// Tool 2: Customer Review Responder
 export interface ReviewResponseOption {
   style: string;
   label: string;
@@ -64,7 +76,7 @@ export interface ReviewResponderResult {
   responses: ReviewResponseOption[];
 }
 
-// Tool 3: Lead Follow-Up & Cold Outreach Writer
+// Tool 3: Follow-Up & Sales Outreach Writer
 export interface FollowUpTouchpoint {
   timing: string;
   channel: string;
@@ -79,7 +91,7 @@ export interface LeadFollowUpResult {
   touchpoints: FollowUpTouchpoint[];
 }
 
-// Tool 4: Website, Ad & Offer Copywriter
+// Tool 4: Ad, Flyer & Website Copywriter
 export interface MetaAdVariation {
   angle: string;
   primaryText: string;
@@ -107,7 +119,7 @@ export interface AdOfferResult {
   seasonalOffers: SeasonalOffer[];
 }
 
-// Tool 5: Staff SOP & Training Checklist Builder
+// Tool 5: Team SOP & Checklist Generator
 export interface SopChecklistStep {
   stepNumber: number;
   action: string;
@@ -130,7 +142,7 @@ export interface StaffSopResult {
   qualityStandards: string[];
 }
 
-// Tool 6: Master AI Prompt Architect
+// Tool 6: Master AI Prompt Builder
 export interface PromptArchitectResult {
   promptTitle: string;
   targetModel: string;

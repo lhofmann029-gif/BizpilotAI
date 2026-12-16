@@ -9,11 +9,18 @@ import type { BusinessProfile } from './src/types.ts';
 const PORT = Number(process.env.PORT) || 3000;
 const VALID_TOOLS: ReadonlySet<string> = new Set([
   'social',
+  'social_video',
   'review',
   'followup',
   'ads',
   'sop',
   'prompt',
+]);
+
+const ALLOWED_VIDEO_MIMES: ReadonlySet<string> = new Set([
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
 ]);
 
 function getGeminiClient(): GoogleGenAI {
@@ -27,10 +34,17 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
+type InteractionInput =
+  | string
+  | Array<
+      | { type: 'text'; text: string }
+      | { type: 'video'; mime_type: string; data: string }
+    >;
+
 async function callGeminiWithRetry(
   ai: GoogleGenAI,
   params: {
-    input: string;
+    input: InteractionInput;
     systemInstruction: string;
     schema: Record<string, unknown>;
   }
@@ -80,7 +94,8 @@ async function callGeminiWithRetry(
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  // Allow up to 25MB JSON payloads to accommodate base64-encoded video clips up to 15MB
+  app.use(express.json({ limit: '25mb' }));
 
   app.post('/api/generate', async (req, res) => {
     try {
@@ -97,21 +112,53 @@ async function startServer() {
 
       const profile: BusinessProfile = body.profile ?? {
         businessName: 'Local Business',
-        industry: 'Local Service',
+        industry: 'Local Service Business',
         location: 'United States',
         servicesAndPricing: 'Core services',
         brandTone: 'Friendly',
       };
 
+      const payload = body.payload ?? {};
       const ai = getGeminiClient();
-      const promptConfig = buildToolPrompt(
-        body.tool as ApiToolKey,
-        profile,
-        body.payload ?? {}
-      );
+      const promptConfig = buildToolPrompt(body.tool as ApiToolKey, profile, payload);
+
+      let input: InteractionInput = promptConfig.userPrompt;
+
+      if (body.tool === 'social_video' && payload.videoData && payload.videoMimeType) {
+        const videoData = String(payload.videoData);
+        const videoMimeType = String(payload.videoMimeType).toLowerCase();
+
+        if (!ALLOWED_VIDEO_MIMES.has(videoMimeType)) {
+          res.status(400).json({
+            error: 'Unsupported video format. Please upload an .mp4, .mov, or .webm clip.',
+          });
+          return;
+        }
+
+        // Approximate decoded byte length check (15MB max)
+        const approxBytes = Math.ceil((videoData.length * 3) / 4);
+        if (approxBytes > 15 * 1024 * 1024 + 1024) {
+          res.status(400).json({
+            error: 'Video clip exceeds the 15MB limit. Please trim or compress the clip and try again.',
+          });
+          return;
+        }
+
+        input = [
+          {
+            type: 'video',
+            mime_type: videoMimeType,
+            data: videoData,
+          },
+          {
+            type: 'text',
+            text: promptConfig.userPrompt,
+          },
+        ];
+      }
 
       const rawJson = await callGeminiWithRetry(ai, {
-        input: promptConfig.userPrompt,
+        input,
         systemInstruction: promptConfig.systemInstruction,
         schema: promptConfig.schema,
       });

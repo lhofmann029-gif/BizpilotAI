@@ -1,6 +1,13 @@
 import type { BusinessProfile } from '../types';
 
-export type ApiToolName = 'social' | 'review' | 'followup' | 'ads' | 'sop' | 'prompt';
+export type ApiToolName =
+  | 'social'
+  | 'social_video'
+  | 'review'
+  | 'followup'
+  | 'ads'
+  | 'sop'
+  | 'prompt';
 
 export async function generateToolOutput<T>(
   tool: ApiToolName,

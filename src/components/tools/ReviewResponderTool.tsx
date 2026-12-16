@@ -13,7 +13,7 @@ interface ReviewResponderToolProps {
     title: string;
     subtitle: string;
     content: string;
-  }) => void;
+  }) => boolean | void;
 }
 
 const SAMPLE_REVIEWS = [
@@ -21,13 +21,13 @@ const SAMPLE_REVIEWS = [
     label: '5★ Rave Review',
     rating: 5,
     name: 'Hannah M.',
-    text: 'I booked my first appointment here last week and had an amazing experience from start to finish. The front desk was welcoming, everything ran right on time, and the results exceeded what I expected. Already booked my next visit!',
+    text: 'Ordered from this team for the first time last week and had an awesome experience from start to finish. Communication was super clear, everything was delivered right on schedule, and the quality blew us away. Already recommended them to my neighbors!',
   },
   {
-    label: '2★ Wait-Time Complaint',
+    label: '2★ Wait / Pricing Issue',
     rating: 2,
     name: 'David R.',
-    text: 'The actual service was fine, but I waited 25 minutes past my scheduled appointment time with no heads up at check-in. Pricing was also slightly higher than what I expected from the phone quote.',
+    text: 'The final product was solid, but our order ran 25 minutes behind the promised pickup window with no heads up. The final total was also slightly higher than what I expected from the initial quote.',
   },
 ];
 
@@ -71,16 +71,16 @@ export function ReviewResponderTool({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-100">
+      <div className="glass-card rounded-xl p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-800/80">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">
-              5-Star Google Review Responder
+            <h2 className="text-xl font-bold text-slate-50">
+              Customer Review Responder
             </h2>
-            <p className="text-sm text-slate-600 mt-1">
-              Paste any positive or negative review to generate Short, Warm, and SEO-Boosted replies for{' '}
-              <span className="font-medium text-slate-800">{profile.businessName}</span>
-              <span className="mx-1.5 text-slate-400" aria-hidden="true">·</span>
+            <p className="text-sm text-slate-300 mt-1">
+              Paste any positive or negative review to get 3 tailored, human-sounding replies for{' '}
+              <span className="font-medium text-emerald-300">{profile.businessName}</span>
+              <span className="mx-1.5 text-slate-500" aria-hidden="true">·</span>
               <span>{profile.location}</span>
             </p>
           </div>
@@ -96,7 +96,7 @@ export function ReviewResponderTool({
                   setReviewText(sample.text);
                   setError(null);
                 }}
-                className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-300 border border-slate-700/80 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Try {sample.label}
               </button>
@@ -107,10 +107,10 @@ export function ReviewResponderTool({
         <form onSubmit={handleGenerate} className="mt-5 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <span className="block text-xs font-semibold text-slate-200 mb-1.5">
                 Star Rating
               </span>
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
+              <div className="flex items-center gap-1 p-1 bg-[#040b18]/80 border border-slate-800 rounded-lg w-fit">
                 {[5, 4, 3, 2, 1].map((stars) => (
                   <button
                     key={stars}
@@ -118,8 +118,8 @@ export function ReviewResponderTool({
                     onClick={() => setRating(stars)}
                     className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
                       rating === stars
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-emerald-500 text-slate-950 font-semibold'
+                        : 'text-slate-300 hover:text-white'
                     }`}
                   >
                     <span>{stars}</span>
@@ -132,17 +132,17 @@ export function ReviewResponderTool({
             <div>
               <label
                 htmlFor="reviewer-name"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
+                className="block text-xs font-semibold text-slate-200 mb-1.5"
               >
-                Reviewer Name (Optional)
+                Customer Name (Optional)
               </label>
               <input
                 id="reviewer-name"
                 type="text"
                 value={reviewerName}
                 onChange={(e) => setReviewerName(e.target.value)}
-                placeholder="e.g. Sarah T."
-                className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                placeholder="e.g., Sarah T."
+                className="w-full px-3.5 py-2 text-sm text-slate-100 bg-[#040b18]/80 border border-slate-700/80 rounded-lg placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 focus:border-emerald-400"
               />
             </div>
           </div>
@@ -150,17 +150,17 @@ export function ReviewResponderTool({
           <div>
             <label
               htmlFor="review-text"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
+              className="block text-xs font-semibold text-slate-200 mb-1.5"
             >
-              Customer Google Review
+              Customer Review
             </label>
             <textarea
               id="review-text"
               rows={4}
               value={reviewText}
               onChange={(e) => setReviewText(e.target.value)}
-              placeholder="Paste the customer's Google Business Profile review here..."
-              className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 resize-y"
+              placeholder="Paste any Google, Yelp, Trustpilot, or Facebook review here..."
+              className="w-full px-3.5 py-2.5 text-sm text-slate-100 bg-[#040b18]/80 border border-slate-700/80 rounded-lg placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 focus:border-emerald-400 resize-y"
             />
           </div>
 
@@ -168,7 +168,7 @@ export function ReviewResponderTool({
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {loading ? (
                 <>
@@ -178,7 +178,7 @@ export function ReviewResponderTool({
               ) : (
                 <>
                   <MessageSquareQuote className="w-4 h-4" />
-                  Write 3 Google Review Replies
+                  Write 3 Review Replies
                 </>
               )}
             </button>
@@ -189,7 +189,7 @@ export function ReviewResponderTool({
       {error && (
         <div
           role="alert"
-          className="bg-red-50 border border-red-200 text-red-800 rounded-xl px-5 py-4 text-sm"
+          className="bg-red-950/60 border border-red-500/40 text-red-200 rounded-xl px-5 py-4 text-sm"
         >
           {error}
         </div>
@@ -200,10 +200,10 @@ export function ReviewResponderTool({
           {[1, 2, 3].map((idx) => (
             <div
               key={idx}
-              className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 animate-pulse"
+              className="glass-card rounded-xl p-5 space-y-3 animate-pulse"
             >
-              <div className="h-4 w-28 bg-slate-200 rounded" />
-              <div className="h-28 w-full bg-slate-100 rounded" />
+              <div className="h-4 w-28 bg-slate-700 rounded" />
+              <div className="h-28 w-full bg-slate-800/80 rounded" />
             </div>
           ))}
         </div>
@@ -211,8 +211,8 @@ export function ReviewResponderTool({
 
       {!loading && result && (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-xl px-5 py-3.5 text-sm text-slate-700">
-            <span className="font-semibold text-slate-900">Response Approach: </span>
+          <div className="glass-card rounded-xl px-5 py-3.5 text-sm text-slate-200">
+            <span className="font-semibold text-emerald-400">Response Approach: </span>
             {result.sentimentSummary}
           </div>
 
@@ -220,29 +220,29 @@ export function ReviewResponderTool({
             {result.responses.map((option) => (
               <article
                 key={option.style}
-                className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-4"
+                className="glass-card rounded-xl p-5 flex flex-col justify-between gap-4"
               >
                 <div className="space-y-3">
                   <div>
-                    <div className="text-xs font-semibold text-emerald-700">{option.style}</div>
-                    <h3 className="text-base font-semibold text-slate-900 mt-0.5">
+                    <div className="text-xs font-semibold text-emerald-400">{option.style}</div>
+                    <h3 className="text-base font-semibold text-slate-50 mt-0.5">
                       {option.label}
                     </h3>
                   </div>
 
-                  <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed pt-3 border-t border-slate-100">
+                  <p className="text-sm text-slate-200 whitespace-pre-line leading-relaxed pt-3 border-t border-slate-800/80">
                     {option.body}
                   </p>
 
                   {option.seoKeywordsUsed?.length > 0 && (
-                    <div className="pt-2 border-t border-slate-100 text-xs text-slate-500">
-                      <span className="font-medium text-slate-700">Local SEO terms: </span>
+                    <div className="pt-2 border-t border-slate-800/80 text-xs text-slate-400">
+                      <span className="font-medium text-slate-300">Search keywords: </span>
                       {option.seoKeywordsUsed.join(' · ')}
                     </div>
                   )}
                 </div>
 
-                <div className="flex items-center justify-end pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-end pt-2 border-t border-slate-800/80">
                   <CopySaveActions
                     copyText={option.body}
                     copyLabel="Copy Reply"

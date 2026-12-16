@@ -1,6 +1,19 @@
-import { useState } from 'react';
-import { CalendarDays, Check, Copy, Loader2 } from 'lucide-react';
-import type { BusinessProfile, SocialEngineResult, VaultCategory } from '../../types';
+import { useEffect, useRef, useState } from 'react';
+import {
+  CalendarDays,
+  Check,
+  Copy,
+  Film,
+  Loader2,
+  Trash2,
+  UploadCloud,
+} from 'lucide-react';
+import type {
+  BusinessProfile,
+  SocialEngineResult,
+  VaultCategory,
+  VideoReelsResult,
+} from '../../types';
 import { generateToolOutput } from '../../utils/api';
 import { CopySaveActions } from '../CopySaveActions';
 
@@ -13,7 +26,43 @@ interface SocialEngineToolProps {
     title: string;
     subtitle: string;
     content: string;
-  }) => void;
+  }) => boolean | void;
+}
+
+const MAX_VIDEO_BYTES = 15 * 1024 * 1024;
+const ALLOWED_MIME_TYPES: Record<string, string> = {
+  'video/mp4': 'video/mp4',
+  'video/quicktime': 'video/quicktime',
+  'video/webm': 'video/webm',
+};
+
+function inferVideoMime(file: File): string | null {
+  const normalized = file.type.toLowerCase();
+  if (ALLOWED_MIME_TYPES[normalized]) {
+    return ALLOWED_MIME_TYPES[normalized];
+  }
+  const name = file.name.toLowerCase();
+  if (name.endsWith('.mp4')) return 'video/mp4';
+  if (name.endsWith('.mov')) return 'video/quicktime';
+  if (name.endsWith('.webm')) return 'video/webm';
+  return null;
+}
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const commaIdx = result.indexOf(',');
+      if (commaIdx === -1) {
+        reject(new Error('Could not read video file data.'));
+        return;
+      }
+      resolve(result.slice(commaIdx + 1));
+    };
+    reader.onerror = () => reject(new Error('Failed to read video file.'));
+    reader.readAsDataURL(file);
+  });
 }
 
 export function SocialEngineTool({
@@ -22,15 +71,110 @@ export function SocialEngineTool({
   onGenerationSuccess,
   onSaveToVault,
 }: SocialEngineToolProps) {
+  const [mode, setMode] = useState<'video' | 'calendar'>('video');
+
+  // Video Analyzer State
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoMimeType, setVideoMimeType] = useState<string | null>(null);
+  const [videoBase64, setVideoBase64] = useState<string | null>(null);
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
+  const [videoDescription, setVideoDescription] = useState('');
+  const [videoResult, setVideoResult] = useState<VideoReelsResult | null>(null);
+  const [copiedHashtags, setCopiedHashtags] = useState(false);
+  const [copiedHookIdx, setCopiedHookIdx] = useState<number | null>(null);
+
+  // Calendar State
   const [duration, setDuration] = useState<'7' | '30'>('7');
   const [focus, setFocus] = useState('');
   const [formatFilter, setFormatFilter] = useState<string>('All');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<SocialEngineResult | null>(null);
+  const [calendarResult, setCalendarResult] = useState<SocialEngineResult | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
 
-  const handleGenerate = async (e: React.FormEvent) => {
+  // Shared Status
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (videoPreviewUrl) {
+        URL.revokeObjectURL(videoPreviewUrl);
+      }
+    };
+  }, [videoPreviewUrl]);
+
+  const handleVideoFileSelect = async (file: File | null | undefined) => {
+    if (!file) return;
+    setError(null);
+
+    const mime = inferVideoMime(file);
+    if (!mime) {
+      setError('Unsupported video format. Please upload an .mp4, .mov, or .webm file.');
+      return;
+    }
+
+    if (file.size > MAX_VIDEO_BYTES) {
+      setError(
+        `Video is ${(file.size / (1024 * 1024)).toFixed(1)}MB. Please upload a clip under 15MB.`
+      );
+      return;
+    }
+
+    try {
+      const b64 = await readFileAsBase64(file);
+      if (videoPreviewUrl) {
+        URL.revokeObjectURL(videoPreviewUrl);
+      }
+      const nextUrl = URL.createObjectURL(file);
+      setVideoFile(file);
+      setVideoMimeType(mime);
+      setVideoBase64(b64);
+      setVideoPreviewUrl(nextUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to process video file.');
+    }
+  };
+
+  const handleRemoveVideo = () => {
+    if (videoPreviewUrl) {
+      URL.revokeObjectURL(videoPreviewUrl);
+    }
+    setVideoFile(null);
+    setVideoMimeType(null);
+    setVideoBase64(null);
+    setVideoPreviewUrl(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleGenerateVideoPack = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!videoBase64 && !videoDescription.trim()) {
+      setError('Upload a short video clip or describe your video idea below first.');
+      return;
+    }
+    if (!onBeforeGenerate()) return;
+
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await generateToolOutput<VideoReelsResult>('social_video', profile, {
+        videoData: videoBase64,
+        videoMimeType,
+        description: videoDescription,
+      });
+      setVideoResult(data);
+      onGenerationSuccess();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Video analysis failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGenerateCalendar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!onBeforeGenerate()) return;
 
@@ -42,7 +186,7 @@ export function SocialEngineTool({
         duration,
         focus,
       });
-      setResult(data);
+      setCalendarResult(data);
       onGenerationSuccess();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Generation failed.');
@@ -51,17 +195,17 @@ export function SocialEngineTool({
     }
   };
 
-  const formats = result
-    ? ['All', ...Array.from(new Set(result.posts.map((p) => p.format)))]
+  const formats = calendarResult
+    ? ['All', ...Array.from(new Set(calendarResult.posts.map((p) => p.format)))]
     : ['All'];
 
-  const visiblePosts = result
-    ? result.posts.filter((p) => formatFilter === 'All' || p.format === formatFilter)
+  const visiblePosts = calendarResult
+    ? calendarResult.posts.filter((p) => formatFilter === 'All' || p.format === formatFilter)
     : [];
 
   const handleCopyAllHooks = async () => {
-    if (!result) return;
-    const text = result.posts
+    if (!calendarResult) return;
+    const text = calendarResult.posts
       .map((p) => `Day ${p.day} (${p.format}): ${p.reelHook}`)
       .join('\n');
     await navigator.clipboard.writeText(text);
@@ -69,104 +213,281 @@ export function SocialEngineTool({
     setTimeout(() => setCopiedAll(false), 1600);
   };
 
+  const handleCopyHashtags = async () => {
+    if (!videoResult) return;
+    await navigator.clipboard.writeText(videoResult.hashtags.join(' '));
+    setCopiedHashtags(true);
+    setTimeout(() => setCopiedHashtags(false), 1600);
+  };
+
+  const handleCopyHook = async (hook: string, idx: number) => {
+    await navigator.clipboard.writeText(hook);
+    setCopiedHookIdx(idx);
+    setTimeout(() => setCopiedHookIdx(null), 1600);
+  };
+
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-100">
+      <div className="glass-card rounded-xl p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-800/80">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">
-              30-Day Social Media & Content Engine
+            <h2 className="text-xl font-bold text-slate-50">
+              Video-to-Viral Reels & Social Engine
             </h2>
-            <p className="text-sm text-slate-600 mt-1">
-              Tailored Reels hooks, captions, local hashtags, and neighborhood promo ideas for{' '}
-              <span className="font-medium text-slate-800">{profile.businessName}</span>
-              <span className="mx-1.5 text-slate-400" aria-hidden="true">·</span>
+            <p className="text-sm text-slate-300 mt-1">
+              Tailored for <span className="font-medium text-emerald-300">{profile.businessName}</span>
+              <span className="mx-1.5 text-slate-500" aria-hidden="true">·</span>
               <span>{profile.location}</span>
-              <span className="mx-1.5 text-slate-400" aria-hidden="true">·</span>
-              <span>{profile.brandTone} tone</span>
+              <span className="mx-1.5 text-slate-500" aria-hidden="true">·</span>
+              <span>{profile.brandTone} voice</span>
             </p>
+          </div>
+
+          <div className="flex items-center gap-1 p-1 bg-[#040b18]/80 border border-slate-800 rounded-lg">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('video');
+                setError(null);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                mode === 'video'
+                  ? 'bg-emerald-500 text-slate-950 font-semibold'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Film className="w-3.5 h-3.5" />
+              Video Analyzer
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('calendar');
+                setError(null);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                mode === 'calendar'
+                  ? 'bg-emerald-500 text-slate-950 font-semibold'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              7 / 30-Day Calendar
+            </button>
           </div>
         </div>
 
-        <form onSubmit={handleGenerate} className="mt-5 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <span className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Calendar Length
-              </span>
-              <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
-                <button
-                  type="button"
-                  onClick={() => setDuration('7')}
-                  className={`px-3 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    duration === '7'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+        {mode === 'video' ? (
+          <form onSubmit={handleGenerateVideoPack} className="mt-5 space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+              {/* Drag-and-Drop Video Upload Box */}
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-slate-200">
+                  Upload Short Video Clip (.mp4, .mov, .webm)
+                </span>
+
+                {!videoFile ? (
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragLeave={() => setIsDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDragging(false);
+                      handleVideoFileSelect(e.dataTransfer.files?.[0]);
+                    }}
+                    onClick={() => fileInputRef.current?.click()}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                    className={`border-2 border-dashed rounded-xl p-6 text-center transition-colors cursor-pointer ${
+                      isDragging
+                        ? 'border-emerald-400 bg-emerald-500/10'
+                        : 'border-slate-700 bg-[#040b18]/65 hover:border-emerald-400/70'
+                    }`}
+                  >
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm"
+                      onChange={(e) => handleVideoFileSelect(e.target.files?.[0])}
+                      className="hidden"
+                    />
+                    <div className="w-10 h-10 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center mx-auto mb-3">
+                      <UploadCloud className="w-5 h-5" />
+                    </div>
+                    <p className="text-sm font-semibold text-slate-100">
+                      Drag & drop your video here, or click to browse
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1">
+                      Supports MP4, MOV, and WebM clips up to 15MB
+                    </p>
+                  </div>
+                ) : (
+                  <div className="border border-slate-700/80 rounded-xl p-3 bg-[#040b18]/80 space-y-3">
+                    {videoPreviewUrl && (
+                      <video
+                        src={videoPreviewUrl}
+                        controls
+                        className="w-full max-h-56 rounded-lg bg-black"
+                      />
+                    )}
+                    <div className="flex items-center justify-between gap-3 px-1">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-100 truncate">
+                          {videoFile.name}
+                        </p>
+                        <p className="text-xs text-emerald-400 tabular-nums">
+                          {(videoFile.size / (1024 * 1024)).toFixed(2)} MB · Ready for AI analysis
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleRemoveVideo}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-300 hover:bg-red-500/15 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <p className="text-xs text-slate-400">
+                  Upload a short clip under 15MB for instant AI video analysis, or describe your video below.
+                </p>
+              </div>
+
+              {/* Optional Text Description Box */}
+              <div className="space-y-2">
+                <label
+                  htmlFor="video-description"
+                  className="block text-xs font-semibold text-slate-200"
                 >
-                  7-Day Sprint
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDuration('30')}
-                  className={`px-3 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    duration === '30'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  30-Day Calendar
-                </button>
+                  Optional Video Idea / Description
+                </label>
+                <textarea
+                  id="video-description"
+                  rows={6}
+                  value={videoDescription}
+                  onChange={(e) => setVideoDescription(e.target.value)}
+                  placeholder="Describe what happens in your clip or what you want to promote (e.g., 'Packing morning wholesale coffee orders', 'Before & after roof replacement', or 'Unboxing our new seasonal product line')."
+                  className="w-full px-3.5 py-2.5 text-sm text-slate-100 bg-[#040b18]/80 border border-slate-700/80 rounded-xl placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 focus:border-emerald-400 resize-y"
+                />
+                <p className="text-xs text-slate-400">
+                  Works alongside your uploaded video or on its own if you prefer describing your idea.
+                </p>
               </div>
             </div>
 
-            <div className="md:col-span-2">
-              <label
-                htmlFor="social-focus"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
+            <div className="flex items-center justify-end pt-1">
+              <button
+                type="submit"
+                disabled={loading}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Monthly Theme or Special Promotion (Optional)
-              </label>
-              <input
-                id="social-focus"
-                type="text"
-                value={focus}
-                onChange={(e) => setFocus(e.target.value)}
-                placeholder="e.g. Promote new client package, showcase before/after transformations, fill Tuesday mornings"
-                className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
-              />
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    {videoFile ? 'Analyzing Video & Writing Hooks...' : 'Generating Reels Pack...'}
+                  </>
+                ) : (
+                  <>
+                    <Film className="w-4 h-4" />
+                    {videoFile ? 'Analyze Video & Write Reels Pack' : 'Generate Hooks & Captions'}
+                  </>
+                )}
+              </button>
             </div>
-          </div>
+          </form>
+        ) : (
+          <form onSubmit={handleGenerateCalendar} className="mt-5 space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <span className="block text-xs font-semibold text-slate-200 mb-1.5">
+                  Calendar Length
+                </span>
+                <div className="grid grid-cols-2 gap-1 p-1 bg-[#040b18]/80 border border-slate-800 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => setDuration('7')}
+                    className={`px-3 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      duration === '7'
+                        ? 'bg-emerald-500 text-slate-950 font-semibold'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    7-Day Sprint
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDuration('30')}
+                    className={`px-3 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      duration === '30'
+                        ? 'bg-emerald-500 text-slate-950 font-semibold'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    30-Day Calendar
+                  </button>
+                </div>
+              </div>
 
-          <div className="flex items-center justify-between gap-4 pt-1">
-            <span className="text-xs text-slate-500">
-              Pulls directly from your saved services & pricing.
-            </span>
-            <button
-              type="submit"
-              disabled={loading}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Building {duration}-Day Calendar...
-                </>
-              ) : (
-                <>
-                  <CalendarDays className="w-4 h-4" />
-                  Generate {duration}-Day Content Plan
-                </>
-              )}
-            </button>
-          </div>
-        </form>
+              <div className="md:col-span-2">
+                <label
+                  htmlFor="social-focus"
+                  className="block text-xs font-semibold text-slate-200 mb-1.5"
+                >
+                  Campaign Focus or Special Promotion (Optional)
+                </label>
+                <input
+                  id="social-focus"
+                  type="text"
+                  value={focus}
+                  onChange={(e) => setFocus(e.target.value)}
+                  placeholder="e.g., Launch a weekend bundle, showcase behind-the-scenes craft, or promote a seasonal discount"
+                  className="w-full px-3.5 py-2 text-sm text-slate-100 bg-[#040b18]/80 border border-slate-700/80 rounded-lg placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 focus:border-emerald-400"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 pt-1">
+              <span className="text-xs text-slate-400">
+                Pulls directly from your saved Business Setup & offerings.
+              </span>
+              <button
+                type="submit"
+                disabled={loading}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Building {duration}-Day Calendar...
+                  </>
+                ) : (
+                  <>
+                    <CalendarDays className="w-4 h-4" />
+                    Generate {duration}-Day Content Plan
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       {error && (
         <div
           role="alert"
-          className="bg-red-50 border border-red-200 text-red-800 rounded-xl px-5 py-4 text-sm"
+          className="bg-red-950/60 border border-red-500/40 text-red-200 rounded-xl px-5 py-4 text-sm"
         >
           {error}
         </div>
@@ -177,40 +498,187 @@ export function SocialEngineTool({
           {[1, 2, 3, 4].map((idx) => (
             <div
               key={idx}
-              className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 animate-pulse"
+              className="glass-card rounded-xl p-5 space-y-3 animate-pulse"
             >
-              <div className="h-4 w-36 bg-slate-200 rounded" />
-              <div className="h-5 w-3/4 bg-slate-200 rounded" />
-              <div className="h-20 w-full bg-slate-100 rounded" />
+              <div className="h-4 w-36 bg-slate-700 rounded" />
+              <div className="h-5 w-3/4 bg-slate-700 rounded" />
+              <div className="h-20 w-full bg-slate-800/80 rounded" />
             </div>
           ))}
         </div>
       )}
 
-      {!loading && result && (
+      {/* Video Analysis Output */}
+      {!loading && mode === 'video' && videoResult && (
+        <div className="space-y-6">
+          <div className="glass-card rounded-xl px-5 py-4">
+            <span className="text-xs font-semibold text-emerald-400">AI Video Breakdown</span>
+            <p className="text-sm text-slate-200 mt-1 leading-relaxed">
+              {videoResult.videoObservations}
+            </p>
+          </div>
+
+          <section className="glass-card rounded-xl p-5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-base font-bold text-slate-50">
+                5 Scroll-Stopping On-Screen Text Hooks
+              </h3>
+              <CopySaveActions
+                copyText={videoResult.onScreenHooks.map((h, i) => `${i + 1}. ${h}`).join('\n')}
+                copyLabel="Copy All 5 Hooks"
+                vaultCategory="Social Media"
+                vaultTitle={`5 Video Hooks — ${profile.businessName}`}
+                vaultSubtitle="Reels & TikTok Video Analysis"
+                onSaveToVault={onSaveToVault}
+              />
+            </div>
+
+            <div className="divide-y divide-slate-800/80 border-t border-slate-800/80">
+              {videoResult.onScreenHooks.map((hook, idx) => (
+                <div
+                  key={idx}
+                  className="py-3 flex items-center justify-between gap-4"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span className="font-mono text-xs font-semibold text-emerald-400 mt-0.5 tabular-nums">
+                      0{idx + 1}
+                    </span>
+                    <p className="text-sm font-medium text-slate-100">{hook}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyHook(hook, idx)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {copiedHookIdx === idx ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy
+                      </>
+                    )}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="space-y-3">
+            <h3 className="text-base font-bold text-slate-50">
+              3 Ready-to-Post Instagram & TikTok Captions
+            </h3>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {videoResult.captions.map((item, idx) => {
+                const fullCaption = `${item.caption}\n\n${videoResult.suggestedCta}\n\n${videoResult.hashtags.join(' ')}`;
+                return (
+                  <article
+                    key={idx}
+                    className="glass-card rounded-xl p-5 flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="text-xs font-semibold text-emerald-400">{item.style}</div>
+                      <p className="text-sm text-slate-200 whitespace-pre-line leading-relaxed pt-2 border-t border-slate-800/80">
+                        {item.caption}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-end pt-2 border-t border-slate-800/80">
+                      <CopySaveActions
+                        copyText={fullCaption}
+                        copyLabel="Copy Caption"
+                        vaultCategory="Social Media"
+                        vaultTitle={`Reel Caption (${item.style})`}
+                        vaultSubtitle={profile.businessName}
+                        onSaveToVault={onSaveToVault}
+                      />
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <section className="glass-card rounded-xl p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-2">
+                <h3 className="text-sm font-bold text-slate-50">
+                  Targeted Hashtags ({profile.location})
+                </h3>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  {videoResult.hashtags.join(' ')}
+                </p>
+              </div>
+              <div className="flex items-center justify-end pt-2 border-t border-slate-800/80">
+                <button
+                  type="button"
+                  onClick={handleCopyHashtags}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {copiedHashtags ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      Copied Hashtags
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      Copy Hashtags
+                    </>
+                  )}
+                </button>
+              </div>
+            </section>
+
+            <section className="glass-card rounded-xl p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-2">
+                <h3 className="text-sm font-bold text-slate-50">Suggested Call-to-Action</h3>
+                <p className="text-sm font-medium text-slate-100 leading-relaxed">
+                  {videoResult.suggestedCta}
+                </p>
+              </div>
+              <div className="flex items-center justify-end pt-2 border-t border-slate-800/80">
+                <CopySaveActions
+                  copyText={videoResult.suggestedCta}
+                  copyLabel="Copy CTA"
+                  vaultCategory="Social Media"
+                  vaultTitle={`Reels CTA — ${profile.businessName}`}
+                  vaultSubtitle={profile.location}
+                  onSaveToVault={onSaveToVault}
+                />
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* Calendar Output */}
+      {!loading && mode === 'calendar' && calendarResult && (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-            <p className="text-sm text-slate-700 max-w-3xl">{result.strategySummary}</p>
+          <div className="glass-card rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+            <p className="text-sm text-slate-200 max-w-3xl">{calendarResult.strategySummary}</p>
             <button
               type="button"
               onClick={handleCopyAllHooks}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-200 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {copiedAll ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
                   Copied All Hooks
                 </>
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5" />
-                  Copy All {result.posts.length} Hooks
+                  Copy All {calendarResult.posts.length} Hooks
                 </>
               )}
             </button>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit overflow-x-auto max-w-full">
+          <div className="flex items-center gap-1 p-1 bg-[#040b18]/80 border border-slate-800 rounded-lg w-fit overflow-x-auto max-w-full">
             {formats.map((fmt) => (
               <button
                 key={fmt}
@@ -218,8 +686,8 @@ export function SocialEngineTool({
                 onClick={() => setFormatFilter(fmt)}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   formatFilter === fmt
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-emerald-500 text-slate-950 font-semibold'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 {fmt}
@@ -233,41 +701,41 @@ export function SocialEngineTool({
               return (
                 <article
                   key={post.day}
-                  className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-4"
+                  className="glass-card rounded-xl p-5 flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <div className="flex items-center gap-2 text-xs text-slate-500">
-                          <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                        <div className="flex items-center gap-2 text-xs text-slate-400">
+                          <span className="font-mono font-semibold text-slate-100 tabular-nums">
                             Day {String(post.day).padStart(2, '0')}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span className="font-medium text-emerald-700">{post.format}</span>
+                          <span className="font-medium text-emerald-400">{post.format}</span>
                           <span aria-hidden="true">·</span>
                           <span>{post.theme}</span>
                         </div>
-                        <h3 className="text-base font-semibold text-slate-900 mt-1.5">
+                        <h3 className="text-base font-semibold text-slate-50 mt-1.5">
                           “{post.reelHook}”
                         </h3>
                       </div>
                     </div>
 
-                    <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed pt-2 border-t border-slate-100">
+                    <p className="text-sm text-slate-200 whitespace-pre-line leading-relaxed pt-2 border-t border-slate-800/80">
                       {post.caption}
                     </p>
 
-                    <div className="text-xs text-slate-500 leading-relaxed">
+                    <div className="text-xs text-slate-400 leading-relaxed">
                       {post.hashtags.join(' ')}
                     </div>
 
-                    <div className="pt-2 border-t border-slate-100 text-xs text-slate-600">
-                      <span className="font-semibold text-slate-800">Local Promo Idea: </span>
+                    <div className="pt-2 border-t border-slate-800/80 text-xs text-slate-300">
+                      <span className="font-semibold text-emerald-300">Promo Idea: </span>
                       {post.localPromoIdea}
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-end pt-2 border-t border-slate-100">
+                  <div className="flex items-center justify-end pt-2 border-t border-slate-800/80">
                     <CopySaveActions
                       copyText={fullCopyText}
                       copyLabel="Copy Post"

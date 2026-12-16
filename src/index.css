@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
@@ -7,10 +8,12 @@
 }
 
 @layer base {
+  html,
   body {
     font-family: var(--font-sans);
-    color: #0f172a;
-    background-color: #f8fafc;
+    color: #f8fafc;
+    background: linear-gradient(160deg, #040b18 0%, #071329 50%, #0a192f 100%);
+    min-height: 100%;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -22,6 +25,22 @@
   }
 }
 
+/* Frosted glass dark-blue card surface */
+.glass-card {
+  background-color: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(52, 211, 153, 0.16);
+  box-shadow: 0 8px 32px rgba(2, 6, 23, 0.35);
+}
+
+.glass-card-subtle {
+  background-color: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
 @media print {
   .no-print {
     display: none !important;
@@ -29,8 +48,17 @@
   .print-only {
     display: block !important;
   }
+  html,
   body {
     background: #ffffff !important;
     color: #0f172a !important;
+  }
+  .glass-card,
+  .glass-card-subtle {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
   }
 }

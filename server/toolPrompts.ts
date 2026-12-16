@@ -1,6 +1,13 @@
 import type { BusinessProfile } from '../src/types.ts';
 
-export type ApiToolKey = 'social' | 'review' | 'followup' | 'ads' | 'sop' | 'prompt';
+export type ApiToolKey =
+  | 'social'
+  | 'social_video'
+  | 'review'
+  | 'followup'
+  | 'ads'
+  | 'sop'
+  | 'prompt';
 
 export interface ToolPromptConfig {
   systemInstruction: string;
@@ -10,11 +17,11 @@ export interface ToolPromptConfig {
 
 function formatProfileBlock(profile: BusinessProfile): string {
   return [
-    `Business Name: ${profile.businessName || 'Local Business'}`,
-    `Industry / Niche: ${profile.industry || 'Local Service Business'}`,
+    `Business Name: ${profile.businessName || 'Small Business'}`,
+    `What Business Does / Industry: ${profile.industry || 'Local Business'}`,
     `City / Location: ${profile.location || 'Local Area'}`,
-    `Core Services & Pricing: ${profile.servicesAndPricing || 'Standard services'}`,
-    `Brand Tone: ${profile.brandTone || 'Friendly'}`,
+    `Main Products or Services: ${profile.servicesAndPricing || 'Core offerings'}`,
+    `Brand Voice: ${profile.brandTone || 'Friendly'}`,
   ].join('\n');
 }
 
@@ -26,13 +33,70 @@ export function buildToolPrompt(
   const profileContext = formatProfileBlock(profile);
 
   switch (tool) {
+    case 'social_video': {
+      const hasVideo = Boolean(payload.videoData && payload.videoMimeType);
+      const description = String(payload.description || '').trim();
+      return {
+        systemInstruction:
+          'You are an elite short-form video strategist and local-business social media copywriter (Instagram Reels & TikTok). Watch/analyze the uploaded video clip carefully (every visual scene, action, service, and setting) and combine it with the Business Setup to write scroll-stopping on-screen text hooks, ready-to-paste captions, niche + local hashtags, and a high-converting call-to-action.',
+        userPrompt: `${
+          hasVideo
+            ? 'Watch and analyze the attached short video clip for this business:'
+            : 'Based on the video description below, craft a short-form Reels/TikTok launch pack for this business:'
+        }\n\n${profileContext}\n\nOwner's Video Description / Notes: ${
+          description || (hasVideo ? 'Analyze the visual content in the uploaded video clip.' : 'Showcase our core service and results.')
+        }\n\nRequirements:\n- First summarize what is visible in the video (or recommended visual framing if text-only) in 1–2 specific sentences.\n- Provide exactly 5 scroll-stopping on-screen text hooks (short, punchy lines meant to appear in the first 2 seconds of the Reel/TikTok).\n- Provide exactly 3 ready-to-paste Instagram/TikTok captions with distinct angles (e.g., Story/Relatable, Educational/Value, Direct Offer) matched to the ${profile.brandTone} brand voice.\n- Provide 8–12 niche + local hashtags tailored to ${profile.location} and ${profile.industry} (all starting with #).\n- Provide 1 clear, tailored Call-To-Action (CTA) that drives local DMs, bookings, or calls.`,
+        schema: {
+          type: 'object',
+          properties: {
+            videoObservations: {
+              type: 'string',
+              description: '1-2 sentences describing what happens visually in the video clip.',
+            },
+            onScreenHooks: {
+              type: 'array',
+              items: { type: 'string' },
+              description: '5 punchy on-screen text hooks for the first 2 seconds of the video.',
+            },
+            captions: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  style: { type: 'string', description: 'e.g. Relatable Story, Value Tip, Direct Booking' },
+                  caption: { type: 'string', description: 'Ready-to-paste Instagram/TikTok caption' },
+                },
+                required: ['style', 'caption'],
+              },
+            },
+            hashtags: {
+              type: 'array',
+              items: { type: 'string' },
+              description: '8-12 niche and local hashtags starting with #.',
+            },
+            suggestedCta: {
+              type: 'string',
+              description: 'One clear call-to-action line tailored to this business.',
+            },
+          },
+          required: [
+            'videoObservations',
+            'onScreenHooks',
+            'captions',
+            'hashtags',
+            'suggestedCta',
+          ],
+        },
+      };
+    }
+
     case 'social': {
       const duration = payload.duration === '30' ? 30 : 7;
       const focus = String(payload.focus || '').trim();
       return {
         systemInstruction:
-          'You are an elite local-business social media strategist and copywriter. You write scroll-stopping Instagram Reels hooks, high-converting captions, local hashtags, and neighborhood promotion ideas tailored specifically to the business profile, city, services, pricing, and brand tone. Never use generic filler.',
-        userPrompt: `Create a complete ${duration}-day social media content calendar for this business:\n\n${profileContext}\n\nCampaign Focus / Notes: ${focus || 'Balanced mix of authority, behind-the-scenes, social proof, and booking offers'}\n\nRequirements:\n- Generate exactly ${duration} daily posts (Day 1 through Day ${duration}).\n- Keep each caption punchy, ready to copy-paste, and matched to the ${profile.brandTone} brand tone.\n- Include local city references (${profile.location}) and real services/pricing where helpful.\n- Provide 5–7 relevant local + niche hashtags per post (formatted with #).`,
+          'You are an elite local-business social media strategist and copywriter. You write scroll-stopping Instagram Reels hooks, high-converting captions, local hashtags, and neighborhood promotion ideas tailored specifically to the business setup, city/service area, services, pricing, and brand voice. Never use generic filler.',
+        userPrompt: `Create a complete ${duration}-day social media content calendar for this business:\n\n${profileContext}\n\nCampaign Focus / Notes: ${focus || 'Balanced mix of authority, behind-the-scenes, social proof, and booking offers'}\n\nRequirements:\n- Generate exactly ${duration} daily posts (Day 1 through Day ${duration}).\n- Keep each caption punchy, ready to copy-paste, and matched to the ${profile.brandTone} brand voice.\n- Include local city references (${profile.location}) and real services/pricing where helpful.\n- Provide 5–7 relevant local + niche hashtags per post (formatted with #).`,
         schema: {
           type: 'object',
           properties: {
@@ -69,7 +133,7 @@ export function buildToolPrompt(
       return {
         systemInstruction:
           'You are a Google Business Profile reputation and local SEO specialist. You craft authentic, thoughtful review replies that protect brand reputation, delight customers, and naturally reinforce local search keywords without sounding robotic.',
-        userPrompt: `Write 3 tailored Google Business Profile review replies for this business:\n\n${profileContext}\n\nCustomer Rating: ${rating} out of 5 stars\nReviewer Name: ${reviewerName || 'Valued Client'}\nCustomer Review:\n"""\n${reviewText}\n"""\n\nRequirements:\nProvide exactly 3 responses:\n1. "Short & Gracious" (2-3 crisp sentences, warm and quick to read)\n2. "Warm & Personal" (thoughtful, empathetic, addresses specifics from their review in the ${profile.brandTone} tone)\n3. "SEO-Boosted" (naturally weaves in Business Name, ${profile.location}, and 1-2 relevant services without keyword stuffing; if the review is negative/low-star, remains de-escalating, accountable, and invites offline resolution while still mentioning the business name and care standards).`,
+        userPrompt: `Write 3 tailored Google Business Profile review replies for this business:\n\n${profileContext}\n\nCustomer Rating: ${rating} out of 5 stars\nReviewer Name: ${reviewerName || 'Valued Client'}\nCustomer Review:\n"""\n${reviewText}\n"""\n\nRequirements:\nProvide exactly 3 responses:\n1. "Short & Gracious" (2-3 crisp sentences, warm and quick to read)\n2. "Warm & Personal" (thoughtful, empathetic, addresses specifics from their review in the ${profile.brandTone} voice)\n3. "SEO-Boosted" (naturally weaves in Business Name, ${profile.location}, and 1-2 relevant services without keyword stuffing; if the review is negative/low-star, remains de-escalating, accountable, and invites offline resolution while still mentioning the business name and care standards).`,
         schema: {
           type: 'object',
           properties: {
@@ -102,7 +166,7 @@ export function buildToolPrompt(
       return {
         systemInstruction:
           'You are a high-converting local service sales & retention copywriter. You write natural, non-pushy SMS, Email, and DM follow-up sequences that recover lost revenue, reduce no-shows, and reactivate past clients.',
-        userPrompt: `Create a complete multi-channel follow-up sequence for this business:\n\n${profileContext}\n\nFollow-Up Scenario: ${scenario}\nSpecific Context / Lead Details: ${leadDetails || 'Standard prospect inquiring about core services'}\n\nRequirements:\n- Include 5 sequential touchpoints mixing SMS, Email, and Instagram/Facebook DM.\n- Use placeholders like [First Name] where appropriate.\n- Keep SMS messages under 320 characters so they feel human and readable.\n- Match the ${profile.brandTone} brand tone and reference real services/location naturally.`,
+        userPrompt: `Create a complete multi-channel follow-up sequence for this business:\n\n${profileContext}\n\nFollow-Up Scenario: ${scenario}\nSpecific Context / Lead Details: ${leadDetails || 'Standard prospect inquiring about core services'}\n\nRequirements:\n- Include 5 sequential touchpoints mixing SMS, Email, and Instagram/Facebook DM.\n- Use placeholders like [First Name] where appropriate.\n- Keep SMS messages under 320 characters so they feel human and readable.\n- Match the ${profile.brandTone} brand voice and reference real services/location naturally.`,
         schema: {
           type: 'object',
           properties: {
@@ -235,8 +299,8 @@ export function buildToolPrompt(
       const isClaude = targetModel.toLowerCase().includes('claude');
       return {
         systemInstruction:
-          'You are a Master AI Prompt Architect. You engineer precision, copy-paste-ready system and task prompts tailored to specific LLM architectures (XML-tagged prompts for Claude; structured Markdown system directives for ChatGPT and Gemini) pre-loaded with the user’s exact business context.',
-        userPrompt: `Architect a master prompt for ${targetModel} tailored to this business:\n\n${profileContext}\n\nTarget AI Tool: ${targetModel}\nOwner's Goal / Task: ${taskGoal}\nDesired Output / Constraints: ${outputNeeds || 'Actionable, ready-to-use business deliverable'}\n\nRequirements:\n- ${isClaude ? 'Use authentic XML tags inside masterPrompt (<role>, <business_context>, <task>, <process>, <constraints>, <output_format>) optimized for Claude.' : `Use crisp, structured Markdown sections (## Role, ## Business Context, ## Objective, ## Step-by-Step Instructions, ## Constraints, ## Output Format) optimized for ${targetModel}.`}\n- Embed the saved Business Profile details directly inside the prompt so the owner never has to re-type them.\n- Include 3 practical tips on how to iterate or get the best output from this prompt.`,
+          'You are a Master AI Prompt Architect. You engineer precision, copy-paste-ready system and task prompts tailored to specific LLM architectures (XML-tagged prompts for Claude; structured Markdown system directives for ChatGPT and Gemini) pre-loaded with the user’s exact business setup.',
+        userPrompt: `Architect a master prompt for ${targetModel} tailored to this business:\n\n${profileContext}\n\nTarget AI Tool: ${targetModel}\nOwner's Goal / Task: ${taskGoal}\nDesired Output / Constraints: ${outputNeeds || 'Actionable, ready-to-use business deliverable'}\n\nRequirements:\n- ${isClaude ? 'Use authentic XML tags inside masterPrompt (<role>, <business_context>, <task>, <process>, <constraints>, <output_format>) optimized for Claude.' : `Use crisp, structured Markdown sections (## Role, ## Business Context, ## Objective, ## Step-by-Step Instructions, ## Constraints, ## Output Format) optimized for ${targetModel}.`}\n- Embed the saved Business Setup details directly inside the prompt so the owner never has to re-type them.\n- Include 3 practical tips on how to iterate or get the best output from this prompt.`,
         schema: {
           type: 'object',
           properties: {
