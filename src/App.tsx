@@ -268,6 +268,15 @@ export default function App() {
     root.dataset.theme = settings.theme;
   }, [settings.theme]);
 
+  // Sync canonical and OpenGraph URL dynamically for SPA routes
+  useEffect(() => {
+    const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (canonical) canonical.href = cleanUrl;
+    const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+    if (ogUrl) ogUrl.content = cleanUrl;
+  }, []);
+
   const [isFirstVisitSetup] = useState<boolean>(() => {
     try {
       return localStorage.getItem(STORAGE_KEYS.multiBrands) === null;
@@ -1007,25 +1016,48 @@ export default function App() {
               </div>
             )}
 
-            {/* Hero Banner when on Free Plan */}
-            {!isPro && (
-              <section className="glass-card rounded-2xl px-6 py-7 lg:px-8 lg:py-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 no-print animate-enter">
-                <div className="max-w-2xl space-y-2.5">
-                  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                    Built for Local Shops · Contractors · Restaurants · Agencies · Ecommerce · Service Teams
-                  </p>
-                  <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight text-slate-900 dark:text-slate-50 text-balance">
-                    Your AI marketing &amp; operations command center — built for any small business at $10/month.
-                  </h1>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    All 6 core AI tools include{' '}
-                    <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                      {creditsRemaining} / {MONTHLY_FREE_CREDITS}
-                    </span>{' '}
-                    free monthly credits. Upgrade to <strong className="text-slate-900 dark:text-white">BizPilot Plus</strong> for unlimited credits, Promo Graphic Studio, Quote &amp; Invoice PDFs, 3 Brand Profiles, and 1-Click Refine.
-                  </p>
-                </div>
+            {/* Primary Workspace Positioning Banner (Always renders single H1 for SEO & clarity) */}
+            <section
+              aria-labelledby="workspace-hero-heading"
+              className={`glass-card rounded-2xl px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6 no-print animate-enter ${
+                isPro ? 'py-5 lg:px-7' : 'py-7 lg:px-8 lg:py-8'
+              }`}
+            >
+              <div className="max-w-2xl space-y-2">
+                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                  BizPilot AI — All-in-One Local Business AI Command Center
+                </p>
+                <h1
+                  id="workspace-hero-heading"
+                  className={`font-bold tracking-tight leading-tight text-slate-900 dark:text-slate-50 text-balance ${
+                    isPro ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
+                  }`}
+                >
+                  BizPilot AI — All-in-One AI Workspace for Small Business Owners
+                </h1>
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {isPro ? (
+                    <>
+                      Built specifically for independent local businesses at $10/month — analyze videos for Reels hooks, build 3-tier pricing menus, launch instant QR promos, and print 1-click PDF estimates without enterprise ERP bloat.
+                    </>
+                  ) : (
+                    <>
+                      Analyze videos for viral Reels hooks, build smart psychological pricing tiers, launch instant QR promos, and print 1-click PDF estimates — built for local businesses at $10/month, with{' '}
+                      <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                        {creditsRemaining} / {MONTHLY_FREE_CREDITS}
+                      </span>{' '}
+                      free monthly AI credits included.
+                    </>
+                  )}
+                </p>
+              </div>
 
+              {isPro ? (
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0 self-start lg:self-center">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>BizPilot Plus Active · Unlimited Credits</span>
+                </div>
+              ) : (
                 <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-2.5 shrink-0">
                   <a
                     href={STRIPE_PAYMENT_LINK}
@@ -1044,8 +1076,8 @@ export default function App() {
                     Already subscribed? Enter Access Code
                   </button>
                 </div>
-              </section>
-            )}
+              )}
+            </section>
 
             {/* Mobile Quick Tool Selector Strip */}
             <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto pb-1 no-print">
@@ -1245,6 +1277,62 @@ export default function App() {
                 onNavigateTool={selectTool}
               />
             )}
+
+            {/* Crawlable Brand Positioning & FAQ Overview */}
+            <footer
+              aria-labelledby="seo-overview-heading"
+              className="pt-8 mt-4 border-t border-slate-200 dark:border-emerald-500/15 space-y-6 no-print"
+            >
+              <div className="space-y-2 max-w-3xl">
+                <h2
+                  id="seo-overview-heading"
+                  className="text-lg font-bold text-slate-900 dark:text-slate-50"
+                >
+                  Why Local Businesses Choose BizPilot AI
+                </h2>
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Unlike complex enterprise ERP suites or standalone invoicing tools, BizPilot AI is built from the ground up as an everyday local business AI command center — combining short-form video analysis, psychological pricing strategy, instant QR promos, customer review SEO, and printable PDF estimates in one fast workspace for $10/month.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <article className="glass-card rounded-xl p-5 space-y-1.5">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                    What makes BizPilot AI different from generic ERP tools?
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Zero corporate spreadsheets or steep setup fees. Save your exact Business Name, city, services, and tone once, and every AI tool locks 100% onto your local brand to help bring in customers today.
+                  </p>
+                </article>
+
+                <article className="glass-card rounded-xl p-5 space-y-1.5">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                    Which small business AI tools are built in?
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Upload clips to the Video-to-Viral Reels Engine, calculate margins and 3-tier Good/Better/Best menus in the Pricing Strategist, build Local Promo &amp; QR Code campaigns, reply to Google reviews, write follow-ups and SOPs, design flyers, and print PDF quotes.
+                  </p>
+                </article>
+
+                <article className="glass-card rounded-xl p-5 space-y-1.5">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                    What is included Free vs. $10/month BizPilot Plus?
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Start free with 5 monthly AI credits across all core tools plus unlimited use of the live Profit Margin Calculator and QR Code generator. BizPilot Plus ($10/mo) unlocks unlimited AI credits, 1-Click AI Refine, Promo Graphic Studio, Printable PDF Quotes &amp; Invoices, and 3 Brand Profiles.
+                  </p>
+                </article>
+
+                <article className="glass-card rounded-xl p-5 space-y-1.5">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                    Are my business details, flyers, and invoices saved?
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Yes. Every profile update, saved vault item, flyer draft, pricing scenario, and estimate line item auto-saves continuously in your browser, with 1-click JSON backup export and restore anytime inside Settings.
+                  </p>
+                </article>
+              </div>
+            </footer>
           </main>
         </div>
       </div>

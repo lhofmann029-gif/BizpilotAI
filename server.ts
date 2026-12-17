@@ -275,6 +275,32 @@ async function startServer() {
     }
   });
 
+  app.get('/robots.txt', (_req, res) => {
+    const prodPath = path.resolve(process.cwd(), 'dist', 'robots.txt');
+    const devPath = path.resolve(process.cwd(), 'public', 'robots.txt');
+    const filePath = fs.existsSync(devPath) ? devPath : prodPath;
+    if (fs.existsSync(filePath)) {
+      res.type('text/plain; charset=utf-8').sendFile(filePath);
+    } else {
+      res
+        .type('text/plain; charset=utf-8')
+        .send(
+          'User-agent: *\nAllow: /\n\nSitemap: https://ais-pre-2yuuigcyu35rbrr4umc3ri-580149974599.us-east1.run.app/sitemap.xml\n'
+        );
+    }
+  });
+
+  app.get('/sitemap.xml', (_req, res) => {
+    const prodPath = path.resolve(process.cwd(), 'dist', 'sitemap.xml');
+    const devPath = path.resolve(process.cwd(), 'public', 'sitemap.xml');
+    const filePath = fs.existsSync(devPath) ? devPath : prodPath;
+    if (fs.existsSync(filePath)) {
+      res.type('application/xml; charset=utf-8').sendFile(filePath);
+    } else {
+      res.status(404).send('Sitemap not found.');
+    }
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

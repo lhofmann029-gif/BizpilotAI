@@ -1,6 +1,6 @@
 {
   "name": "BizPilot AI",
-  "description": "All-in-One AI Operations & Marketing Command Center for small business owners — social calendars, Google review replies, lead follow-ups, ad copy, staff SOPs, and master AI prompts.",
+  "description": "BizPilot AI is the all-in-one AI workspace for small business owners. Generate Reels hooks from video, smart pricing tiers, Google review replies, QR promos, and PDF invoices in seconds.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
