@@ -6,6 +6,7 @@ export const STRIPE_PAYMENT_LINK = 'https://buy.stripe.com/eVqbJ0dvM2DJd176LlfUQ
 export const PRO_ACCESS_CODE = '4261';
 
 import { useEffect, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import {
   AlertCircle,
   ArrowDown,
@@ -1098,6 +1099,9 @@ export default function App() {
         onClose={() => setCheckoutModal({ open: false, reason: 'upgrade' })}
         onUnlockSuccess={handleUnlockSuccess}
       />
+
+      {/* Vercel Web Analytics */}
+      <Analytics />
     </div>
   );
 }
