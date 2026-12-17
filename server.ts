@@ -16,6 +16,7 @@ const VALID_TOOLS: ReadonlySet<string> = new Set([
   'sop',
   'prompt',
   'flyer_copy',
+  'pricing',
 ]);
 
 const ALLOWED_VIDEO_MIMES: ReadonlySet<string> = new Set([

@@ -8,7 +8,8 @@ export type ApiToolName =
   | 'ads'
   | 'sop'
   | 'prompt'
-  | 'flyer_copy';
+  | 'flyer_copy'
+  | 'pricing';
 
 export async function generateToolOutput<T>(
   tool: ApiToolName,

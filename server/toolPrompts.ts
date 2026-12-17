@@ -8,7 +8,8 @@ export type ApiToolKey =
   | 'ads'
   | 'sop'
   | 'prompt'
-  | 'flyer_copy';
+  | 'flyer_copy'
+  | 'pricing';
 
 export interface ToolPromptConfig {
   systemInstruction: string;
@@ -207,56 +208,38 @@ export function buildToolPrompt(
     }
 
     case 'ads': {
-      const offerGoal = String(payload.offerGoal || '').trim();
-      const focusType = String(payload.focusType || 'Full Campaign Pack').trim();
+      const campaignGoal = String(payload.campaignGoal || 'New Customer Special').trim();
+      const offerDetail = String(payload.offerDetail || '').trim();
       return finalize({
         systemInstruction:
-          'You are a direct-response local marketing copywriter writing profitable Meta ads, landing pages, and seasonal offers exclusively for this specific business.',
-        userPrompt: `Create high-converting ad, website, and offer copy for this business:\n\n${profileContext}\n\nFocus Deliverable: ${focusType}\nSpecific Offer / Goal: ${offerGoal || 'Drive local bookings and new client consultations using core services'}\n\nRequirements:\n- Generate 3 Meta (Facebook/Instagram) Ad variations with distinct angles, primary text, headline, and CTA.\n- Generate 3 Website Landing Page Hero Headlines with matching subheadlines and local proof lines.\n- Generate 2 Seasonal Promo Offers with compelling names, hooks, clear terms, and urgency lines.`,
+          'You are a direct-response local promotion strategist. Using ONLY the saved business profile, craft: (1) a high-converting Facebook/Instagram social ad (headline, body, and call-to-action), (2) an exact 3-sentence VIP text/email blast for past customers, and (3) a punchy 5-word window sign / counter card headline.',
+        userPrompt: `Build a Local Promo Campaign strictly for this business:\n\n${profileContext}\n\nCampaign Goal: ${campaignGoal}\nOffer Detail: ${offerDetail || 'Feature a compelling local introductory or seasonal offer based on our core services'}\n\nRequirements:\n- socialAd.headline: attention-grabbing Facebook/Instagram headline referencing the offer and ${profile.location || 'local customers'}.\n- socialAd.body: crisp, persuasive social post body matched to the ${profile.brandTone || 'Friendly'} brand voice and referencing real offerings.\n- socialAd.cta: clear action phrase (e.g. "Scan or Tap to Claim Now").\n- vipBlast.subject: short 4-7 word email subject line.\n- vipBlast.message: EXACTLY 3 clear sentences written for past customers to redeem this VIP offer.\n- windowSignHook: punchy 5-word (3-6 words max) counter card or window sign headline.`,
         schema: {
           type: 'object',
           properties: {
-            angleSummary: { type: 'string' },
-            metaAds: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  angle: { type: 'string' },
-                  primaryText: { type: 'string' },
-                  headline: { type: 'string' },
-                  callToAction: { type: 'string' },
-                },
-                required: ['angle', 'primaryText', 'headline', 'callToAction'],
+            socialAd: {
+              type: 'object',
+              properties: {
+                headline: { type: 'string' },
+                body: { type: 'string' },
+                cta: { type: 'string' },
               },
+              required: ['headline', 'body', 'cta'],
             },
-            landingHeadlines: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  headline: { type: 'string' },
-                  subheadline: { type: 'string' },
-                  proofLine: { type: 'string' },
-                },
-                required: ['headline', 'subheadline', 'proofLine'],
+            vipBlast: {
+              type: 'object',
+              properties: {
+                subject: { type: 'string' },
+                message: { type: 'string' },
               },
+              required: ['subject', 'message'],
             },
-            seasonalOffers: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  offerName: { type: 'string' },
-                  hook: { type: 'string' },
-                  terms: { type: 'string' },
-                  urgencyLine: { type: 'string' },
-                },
-                required: ['offerName', 'hook', 'terms', 'urgencyLine'],
-              },
+            windowSignHook: {
+              type: 'string',
+              description: 'Punchy ~5-word headline for a storefront window sign or counter card.',
             },
           },
-          required: ['angleSummary', 'metaAds', 'landingHeadlines', 'seasonalOffers'],
+          required: ['socialAd', 'vipBlast', 'windowSignHook'],
         },
       });
     }
@@ -345,6 +328,78 @@ export function buildToolPrompt(
             ctaText: { type: 'string' },
           },
           required: ['badgeText', 'headline', 'subheadline', 'bullets', 'ctaText'],
+        },
+      });
+    }
+
+    case 'pricing': {
+      const serviceName = String(payload.serviceName || 'Core Offering').trim();
+      const totalCost = Number(payload.totalCost || 0);
+      const recommendedPrice = Number(payload.recommendedPrice || 0);
+      const desiredMargin = Number(payload.desiredMargin || 50);
+      const netProfitDollars = Number(payload.netProfitDollars || 0);
+      const hoursRequired = Number(payload.hoursRequired || 1);
+
+      return finalize({
+        systemInstruction:
+          'You are a small-business pricing psychologist and margin strategist. Using ONLY the saved business profile and the user’s calculated cost and margin numbers, architect a profitable 3-tier Good/Better/Best offer menu, psychological charm & anchor pricing recommendations, 3 high-margin checkout upsells, and a confident word-for-word price explanation script.',
+        userPrompt: `Create an AI Pricing & Profit Strategy strictly for this business:\n\n${profileContext}\n\nCalculated Offer Numbers:\n- Service / Product Name: ${serviceName}\n- Estimated Hours to Deliver: ${hoursRequired} hrs\n- Total Cost to Deliver (Supplies + Labor): $${totalCost.toFixed(2)}\n- Target Profit Margin: ${desiredMargin}%\n- Calculated Recommended Retail Price: $${recommendedPrice.toFixed(2)}\n- Net Profit Per Sale: $${netProfitDollars.toFixed(2)}\n\nRequirements:\n1. strategyOverview: 1-2 sentences tying their ${desiredMargin}% margin goal to ${profile.location || 'their local market'} and ${profile.brandTone || 'Friendly'} positioning.\n2. threeTierMenu: exactly 3 tiers: "Good (Basic)", "Better (Most Popular)", and "Best (VIP)". Anchor the "Better (Most Popular)" tier right around $${recommendedPrice.toFixed(2)}, price Basic slightly lower with leaner scope, and price VIP noticeably higher with premium speed/value so customers naturally gravitate to Better.\n3. charmAndAnchorPricing: provide exact psychological charm price tweaks (e.g., ending in 7, 9, or crisp luxury rounding suited to ${profile.brandTone || 'Friendly'} voice), an anchor tactic, and why it boosts conversions.\n4. upsellIdeas: 3 practical, high-margin add-ons/upsells at checkout tailored to ${serviceName} with suggested price and a 1-sentence pitch.\n5. priceExplanationScript: word-for-word confident script in the ${profile.brandTone || 'Friendly'} brand voice explaining why $${recommendedPrice.toFixed(2)} delivers standout value without ever discounting.`,
+        schema: {
+          type: 'object',
+          properties: {
+            strategyOverview: { type: 'string' },
+            threeTierMenu: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  tierLabel: { type: 'string' },
+                  packageName: { type: 'string' },
+                  price: { type: 'string' },
+                  tagline: { type: 'string' },
+                  features: { type: 'array', items: { type: 'string' } },
+                  marginNote: { type: 'string' },
+                },
+                required: [
+                  'tierLabel',
+                  'packageName',
+                  'price',
+                  'tagline',
+                  'features',
+                  'marginNote',
+                ],
+              },
+            },
+            charmAndAnchorPricing: {
+              type: 'object',
+              properties: {
+                recommendedCharmPrice: { type: 'string' },
+                anchorStrategy: { type: 'string' },
+                whyItWorks: { type: 'string' },
+              },
+              required: ['recommendedCharmPrice', 'anchorStrategy', 'whyItWorks'],
+            },
+            upsellIdeas: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string' },
+                  suggestedPrice: { type: 'string' },
+                  pitchLine: { type: 'string' },
+                },
+                required: ['name', 'suggestedPrice', 'pitchLine'],
+              },
+            },
+            priceExplanationScript: { type: 'string' },
+          },
+          required: [
+            'strategyOverview',
+            'threeTierMenu',
+            'charmAndAnchorPricing',
+            'upsellIdeas',
+            'priceExplanationScript',
+          ],
         },
       });
     }

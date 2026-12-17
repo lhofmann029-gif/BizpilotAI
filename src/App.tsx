@@ -5,25 +5,27 @@
 export const STRIPE_PAYMENT_LINK = 'https://buy.stripe.com/eVqbJ0dvM2DJd176LlfUQ00';
 export const PRO_ACCESS_CODE = '4261';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
   Bookmark,
   CalendarDays,
+  Check,
   CheckCircle2,
   ClipboardCheck,
   Compass,
   FileText,
   Image as ImageIcon,
   Lock,
-  Megaphone,
   Menu,
   MessageSquareQuote,
+  QrCode,
   Send,
   Settings,
   Sparkles,
   Terminal,
+  TrendingUp,
   X,
 } from 'lucide-react';
 import type {
@@ -35,6 +37,15 @@ import type {
   VaultCategory,
 } from './types';
 import { EMPTY_PROFILE } from './presets';
+import {
+  buildFullBackupObject,
+  readStorageJson,
+  SAVED_EVENT_NAME,
+  STORAGE_KEYS,
+  writeStorageJson,
+  writeStorageString,
+  type BizPilotBackupPayload,
+} from './utils/storage';
 import { CursorAuroraCanvas } from './components/CursorAuroraCanvas';
 import { BusinessProfileBar } from './components/BusinessProfileBar';
 import { SavedVault } from './components/SavedVault';
@@ -43,21 +54,12 @@ import { StripeModal } from './components/StripeModal';
 import { SocialEngineTool } from './components/tools/SocialEngineTool';
 import { ReviewResponderTool } from './components/tools/ReviewResponderTool';
 import { LeadFollowUpTool } from './components/tools/LeadFollowUpTool';
-import { AdOfferTool } from './components/tools/AdOfferTool';
+import { LocalPromoQrTool } from './components/tools/LocalPromoQrTool';
 import { StaffSopTool } from './components/tools/StaffSopTool';
 import { PromptArchitectTool } from './components/tools/PromptArchitectTool';
 import { PromoStudioTool } from './components/tools/PromoStudioTool';
 import { InvoiceGeneratorTool } from './components/tools/InvoiceGeneratorTool';
-
-const STORAGE_KEYS = {
-  profileLegacy: 'bizpilot_universal_setup_v1',
-  multiBrands: 'bizpilot_brands_v2',
-  settings: 'bizpilot_settings_v1',
-  vault: 'bizpilot_saved_vault_v1',
-  creditsRemaining: 'creditsRemaining',
-  creditResetMonth: 'creditResetMonth',
-  isPro: 'bizpilot_pro_unlocked_v1',
-} as const;
+import { PricingStrategistTool } from './components/tools/PricingStrategistTool';
 
 const MONTHLY_FREE_CREDITS = 5;
 
@@ -106,10 +108,10 @@ const TOOL_NAV_ITEMS: NavToolItem[] = [
   },
   {
     id: 'ads',
-    label: 'Ad, Flyer & Website Copy',
-    shortLabel: 'Ads & Website Copy',
-    description: 'Promos, headlines & local ads',
-    icon: Megaphone,
+    label: 'Local Promo & QR Builder',
+    shortLabel: 'Promo & QR',
+    description: 'Promo copy + live QR codes',
+    icon: QrCode,
   },
   {
     id: 'sop',
@@ -124,6 +126,13 @@ const TOOL_NAV_ITEMS: NavToolItem[] = [
     shortLabel: 'Prompt Builder',
     description: 'Claude, ChatGPT & Gemini prompts',
     icon: Terminal,
+  },
+  {
+    id: 'pricing',
+    label: 'Pricing & Profit Strategist',
+    shortLabel: 'Pricing & Profit',
+    description: 'Margin calculator & 3-tier menus',
+    icon: TrendingUp,
   },
   {
     id: 'studio',
@@ -215,10 +224,36 @@ function loadAndSyncMonthlyCredits(): number {
   }
 }
 
+const VALID_TOOL_IDS: ReadonlySet<ToolId> = new Set([
+  'social',
+  'review',
+  'followup',
+  'ads',
+  'sop',
+  'prompt',
+  'studio',
+  'invoice',
+  'pricing',
+  'vault',
+]);
+
+function loadInitialActiveTool(): ToolId {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.activeTool) as ToolId | null;
+    if (raw && VALID_TOOL_IDS.has(raw)) return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 'social';
+}
+
 export default function App() {
-  const [activeTool, setActiveTool] = useState<ToolId>('social');
+  const [activeTool, setActiveTool] = useState<ToolId>(() => loadInitialActiveTool());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [draftRevision, setDraftRevision] = useState(0);
+  const [justSavedPulse, setJustSavedPulse] = useState(false);
+  const isHydratedRef = useRef(false);
 
   const [settings, setSettings] = useState<AppSettings>(() => loadInitialSettings());
 
@@ -296,9 +331,42 @@ export default function App() {
     }
   }, []);
 
+  // Listen for global save notifications from any tool or draft editor
+  useEffect(() => {
+    let pulseTimer: number | undefined;
+    const handleSaved = () => {
+      setJustSavedPulse(true);
+      if (pulseTimer) window.clearTimeout(pulseTimer);
+      pulseTimer = window.setTimeout(() => setJustSavedPulse(false), 1600);
+    };
+    window.addEventListener(SAVED_EVENT_NAME, handleSaved);
+    return () => {
+      window.removeEventListener(SAVED_EVENT_NAME, handleSaved);
+      if (pulseTimer) window.clearTimeout(pulseTimer);
+    };
+  }, []);
+
+  // Automatic localStorage sync across every persistent slice after hydration
+  useEffect(() => {
+    if (!isHydratedRef.current) {
+      isHydratedRef.current = true;
+      return;
+    }
+    writeStorageJson(STORAGE_KEYS.multiBrands, brandState, false);
+    if (brandState.profiles[0]) {
+      writeStorageJson(STORAGE_KEYS.profileLegacy, brandState.profiles[0], false);
+    }
+    writeStorageJson(STORAGE_KEYS.settings, settings, false);
+    writeStorageJson(STORAGE_KEYS.vault, vaultItems, false);
+    writeStorageString(STORAGE_KEYS.isPro, String(isPro), false);
+    writeStorageString(STORAGE_KEYS.creditsRemaining, String(creditsRemaining), false);
+    writeStorageString(STORAGE_KEYS.creditResetMonth, getCurrentYearMonth(), false);
+    writeStorageString(STORAGE_KEYS.activeTool, activeTool, false);
+  }, [brandState, settings, vaultItems, isPro, creditsRemaining, activeTool]);
+
   const handleUpdateSettings = (next: AppSettings) => {
     setSettings(next);
-    localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(next));
+    writeStorageJson(STORAGE_KEYS.settings, next, true);
   };
 
   const handleSelectBrand = (index: number) => {
@@ -307,7 +375,7 @@ export default function App() {
       activeIndex: index,
     };
     setBrandState(next);
-    localStorage.setItem(STORAGE_KEYS.multiBrands, JSON.stringify(next));
+    writeStorageJson(STORAGE_KEYS.multiBrands, next, true);
   };
 
   const handleUpdateActiveProfile = (updated: BusinessProfile) => {
@@ -319,9 +387,9 @@ export default function App() {
       profiles: nextProfiles,
     };
     setBrandState(next);
-    localStorage.setItem(STORAGE_KEYS.multiBrands, JSON.stringify(next));
+    writeStorageJson(STORAGE_KEYS.multiBrands, next, true);
     if (brandState.activeIndex === 0) {
-      localStorage.setItem(STORAGE_KEYS.profileLegacy, JSON.stringify(updated));
+      writeStorageJson(STORAGE_KEYS.profileLegacy, updated, false);
     }
   };
 
@@ -342,19 +410,19 @@ export default function App() {
     };
     const next = [newItem, ...vaultItems];
     setVaultItems(next);
-    localStorage.setItem(STORAGE_KEYS.vault, JSON.stringify(next));
+    writeStorageJson(STORAGE_KEYS.vault, next, true);
     return true;
   };
 
   const handleDeleteVaultItem = (id: string) => {
     const next = vaultItems.filter((item) => item.id !== id);
     setVaultItems(next);
-    localStorage.setItem(STORAGE_KEYS.vault, JSON.stringify(next));
+    writeStorageJson(STORAGE_KEYS.vault, next, true);
   };
 
   const handleClearVault = () => {
     setVaultItems([]);
-    localStorage.setItem(STORAGE_KEYS.vault, JSON.stringify([]));
+    writeStorageJson(STORAGE_KEYS.vault, [], true);
   };
 
   const handleBeforeGenerate = (): boolean => {
@@ -378,15 +446,86 @@ export default function App() {
     const currentMonth = getCurrentYearMonth();
     const nextCredits = Math.max(0, creditsRemaining - 1);
     setCreditsRemaining(nextCredits);
-    localStorage.setItem(STORAGE_KEYS.creditResetMonth, currentMonth);
-    localStorage.setItem(STORAGE_KEYS.creditsRemaining, String(nextCredits));
+    writeStorageString(STORAGE_KEYS.creditResetMonth, currentMonth, false);
+    writeStorageString(STORAGE_KEYS.creditsRemaining, String(nextCredits), true);
   };
 
   const handleUnlockSuccess = () => {
     setIsPro(true);
-    localStorage.setItem(STORAGE_KEYS.isPro, JSON.stringify(true));
+    writeStorageString(STORAGE_KEYS.isPro, 'true', true);
     setCheckoutModal({ open: false, reason: 'upgrade' });
     setUnlockBannerVisible(true);
+  };
+
+  const handleDownloadBackup = () => {
+    const backup = buildFullBackupObject({
+      brandState,
+      isPro,
+      creditsRemaining,
+      creditResetMonth:
+        localStorage.getItem(STORAGE_KEYS.creditResetMonth) || getCurrentYearMonth(),
+      settings,
+      vaultItems,
+      activeTool,
+    });
+    const blob = new Blob([JSON.stringify(backup, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `bizpilot-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleRestoreBackup = (backup: BizPilotBackupPayload) => {
+    const paddedProfiles: BusinessProfile[] = [
+      backup.brandState.profiles[0] ?? { ...EMPTY_PROFILE },
+      backup.brandState.profiles[1] ?? { ...EMPTY_PROFILE },
+      backup.brandState.profiles[2] ?? { ...EMPTY_PROFILE },
+    ];
+    const nextBrands: MultiBrandState = {
+      profiles: paddedProfiles,
+      activeIndex: backup.brandState.activeIndex,
+    };
+
+    writeStorageJson(STORAGE_KEYS.multiBrands, nextBrands, false);
+    writeStorageJson(STORAGE_KEYS.profileLegacy, paddedProfiles[0], false);
+    writeStorageString(STORAGE_KEYS.isPro, String(backup.isPro), false);
+    writeStorageString(STORAGE_KEYS.creditsRemaining, String(backup.creditsRemaining), false);
+    writeStorageString(STORAGE_KEYS.creditResetMonth, backup.creditResetMonth, false);
+    writeStorageJson(STORAGE_KEYS.settings, backup.settings, false);
+    writeStorageJson(STORAGE_KEYS.vault, backup.vaultItems, false);
+
+    if (backup.drafts?.flyer) {
+      writeStorageJson(STORAGE_KEYS.draftFlyer, backup.drafts.flyer, false);
+    }
+    if (backup.drafts?.invoice) {
+      writeStorageJson(STORAGE_KEYS.draftInvoice, backup.drafts.invoice, false);
+    }
+    if (backup.drafts?.promoQr) {
+      writeStorageJson(STORAGE_KEYS.draftPromoQr, backup.drafts.promoQr, false);
+    }
+    if (backup.drafts?.pricing) {
+      writeStorageJson(STORAGE_KEYS.draftPricing, backup.drafts.pricing, false);
+    }
+
+    setBrandState(nextBrands);
+    setIsPro(backup.isPro);
+    setCreditsRemaining(backup.creditsRemaining);
+    setSettings(backup.settings);
+    setVaultItems(backup.vaultItems);
+    if (backup.activeTool && VALID_TOOL_IDS.has(backup.activeTool)) {
+      setActiveTool(backup.activeTool);
+      writeStorageString(STORAGE_KEYS.activeTool, backup.activeTool, false);
+    }
+    setDraftRevision((prev) => prev + 1);
+    readStorageJson(STORAGE_KEYS.multiBrands, nextBrands);
+    setJustSavedPulse(true);
+    setTimeout(() => setJustSavedPulse(false), 1800);
   };
 
   const openPlusUpgradeModal = (featureLabel?: string) => {
@@ -399,6 +538,7 @@ export default function App() {
 
   const selectTool = (toolId: ToolId) => {
     setActiveTool(toolId);
+    writeStorageString(STORAGE_KEYS.activeTool, toolId, false);
     setMobileMenuOpen(false);
   };
 
@@ -489,6 +629,20 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            {/* Subtle Saved Locally Indicator */}
+            <span
+              aria-live="polite"
+              title="All changes auto-save to your browser storage"
+              className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all duration-300 ease-out whitespace-nowrap shrink-0 ${
+                justSavedPulse
+                  ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border border-emerald-500/35'
+                  : 'text-slate-500 dark:text-slate-400 bg-transparent border border-transparent'
+              }`}
+            >
+              <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+              <span>Saved locally</span>
+            </span>
+
             {isPro ? (
               <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -525,7 +679,7 @@ export default function App() {
               type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label="Open workspace settings"
-              title="Settings (Theme & Cursor Contrail)"
+              title="Settings (Theme, Cursor & Backup)"
               className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900/80 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/70 transition-all duration-200 ease-out cursor-pointer"
             >
               <Settings className="w-4 h-4" />
@@ -1020,9 +1174,10 @@ export default function App() {
             )}
 
             {activeTool === 'ads' && (
-              <AdOfferTool
+              <LocalPromoQrTool
                 profile={activeProfile}
                 isPro={isPro}
+                draftRevision={draftRevision}
                 onBeforeGenerate={handleBeforeGenerate}
                 onGenerationSuccess={handleGenerationSuccess}
                 onRequireUpgrade={openPlusUpgradeModal}
@@ -1056,6 +1211,7 @@ export default function App() {
               <PromoStudioTool
                 profile={activeProfile}
                 isPro={isPro}
+                draftRevision={draftRevision}
                 onRequireUpgrade={openPlusUpgradeModal}
               />
             )}
@@ -1064,7 +1220,20 @@ export default function App() {
               <InvoiceGeneratorTool
                 profile={activeProfile}
                 isPro={isPro}
+                draftRevision={draftRevision}
                 onRequireUpgrade={openPlusUpgradeModal}
+              />
+            )}
+
+            {activeTool === 'pricing' && (
+              <PricingStrategistTool
+                profile={activeProfile}
+                isPro={isPro}
+                draftRevision={draftRevision}
+                onBeforeGenerate={handleBeforeGenerate}
+                onGenerationSuccess={handleGenerationSuccess}
+                onRequireUpgrade={openPlusUpgradeModal}
+                onSaveToVault={handleSaveToVault}
               />
             )}
 
@@ -1080,11 +1249,13 @@ export default function App() {
         </div>
       </div>
 
-      {/* Settings Drawer / Modal (Theme Switcher + Liquid Cursor Contrail Toggle) */}
+      {/* Settings Drawer / Modal (Theme Switcher + Liquid Cursor Contrail + Backup/Restore) */}
       <SettingsModal
         isOpen={settingsOpen}
         settings={settings}
         onUpdateSettings={handleUpdateSettings}
+        onDownloadBackup={handleDownloadBackup}
+        onRestoreBackup={handleRestoreBackup}
         onClose={() => setSettingsOpen(false)}
       />
 

@@ -4,6 +4,7 @@ import {
   Image as ImageIcon,
   Loader2,
   Lock,
+  RotateCcw,
   Sparkles,
   Trash2,
   UploadCloud,
@@ -11,10 +12,17 @@ import {
 } from 'lucide-react';
 import type { BusinessProfile, FlyerCopyResult } from '../../types';
 import { generateToolOutput } from '../../utils/api';
+import {
+  readStorageJson,
+  STORAGE_KEYS,
+  writeStorageJson,
+  type FlyerDraft,
+} from '../../utils/storage';
 
 interface PromoStudioToolProps {
   profile: BusinessProfile;
   isPro: boolean;
+  draftRevision?: number;
   onRequireUpgrade: (featureLabel?: string) => void;
 }
 
@@ -252,77 +260,152 @@ function deriveProfileBullets(profile: BusinessProfile): string[] {
   ];
 }
 
-export function PromoStudioTool({
-  profile,
-  isPro,
-  onRequireUpgrade,
-}: PromoStudioToolProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const photoInputRef = useRef<HTMLInputElement | null>(null);
-
-  const [format, setFormat] = useState<FormatId>('post');
-  const [template, setTemplate] = useState<LayoutTemplate>('split');
-  const [presetId, setPresetId] = useState<string>(BACKGROUND_PRESETS[0].id);
-
-  // Uploaded photo
-  const [photoName, setPhotoName] = useState<string | null>(null);
-  const [loadedImg, setLoadedImg] = useState<HTMLImageElement | null>(null);
-  const [photoError, setPhotoError] = useState<string | null>(null);
-
-  // Copy fields synced exclusively with active BusinessProfile
+function buildDefaultCopyFromProfile(profile: BusinessProfile) {
   const leadOffering =
     profile.servicesAndPricing.split(',')[0]?.trim() ||
     profile.industry ||
     'Featured Service';
-
-  const [badgeText, setBadgeText] = useState('LIMITED-TIME OFFER');
-  const [headline, setHeadline] = useState(leadOffering);
-  const [subheadline, setSubheadline] = useState(
-    profile.businessName
-      ? `${profile.industry || 'Quality care'} by ${profile.businessName} in ${
+  return {
+    badgeText: 'LIMITED-TIME OFFER',
+    headline: leadOffering,
+    subheadline: profile.businessName
+      ? `${profile.industry || 'Trusted local service'} by ${profile.businessName} in ${
           profile.location || 'your area'
         }.`
-      : 'Complete My Business Setup above to tailor this promo to your business.'
+      : 'Complete My Business Setup above to personalize this flyer.',
+    bulletsText: deriveProfileBullets(profile).join('\n'),
+    ctaText: 'Book or Claim Offer',
+    footerContact:
+      [profile.businessName, profile.location].filter(Boolean).join(' · ') ||
+      'Your Business Name · City',
+  };
+}
+
+export function PromoStudioTool({
+  profile,
+  isPro,
+  draftRevision = 0,
+  onRequireUpgrade,
+}: PromoStudioToolProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const hasMountedRef = useRef(false);
+
+  const initialDraft = readStorageJson<FlyerDraft | null>(STORAGE_KEYS.draftFlyer, null);
+  const profileDefaults = buildDefaultCopyFromProfile(profile);
+
+  const [format, setFormat] = useState<FormatId>(initialDraft?.format ?? 'post');
+  const [template, setTemplate] = useState<LayoutTemplate>(initialDraft?.template ?? 'split');
+  const [presetId, setPresetId] = useState<string>(
+    initialDraft?.presetId ?? BACKGROUND_PRESETS[0].id
   );
-  const [bulletsText, setBulletsText] = useState(() =>
-    deriveProfileBullets(profile).join('\n')
+
+  // Uploaded photo
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(
+    initialDraft?.photoDataUrl ?? null
   );
-  const [ctaText, setCtaText] = useState('Book or Claim Offer');
+  const [photoName, setPhotoName] = useState<string | null>(initialDraft?.photoName ?? null);
+  const [loadedImg, setLoadedImg] = useState<HTMLImageElement | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+
+  // Copy fields initialized from saved draft or active BusinessProfile
+  const [badgeText, setBadgeText] = useState(
+    initialDraft?.badgeText ?? profileDefaults.badgeText
+  );
+  const [headline, setHeadline] = useState(
+    initialDraft?.headline ?? profileDefaults.headline
+  );
+  const [subheadline, setSubheadline] = useState(
+    initialDraft?.subheadline ?? profileDefaults.subheadline
+  );
+  const [bulletsText, setBulletsText] = useState(
+    initialDraft?.bulletsText ?? profileDefaults.bulletsText
+  );
+  const [ctaText, setCtaText] = useState(initialDraft?.ctaText ?? profileDefaults.ctaText);
   const [footerContact, setFooterContact] = useState(
-    [profile.businessName, profile.location].filter(Boolean).join(' · ') ||
-      'Your Business Name · City'
+    initialDraft?.footerContact ?? profileDefaults.footerContact
   );
 
   // AI Write Flyer Copy state
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
 
-  // Sync defaults cleanly when active business profile switches
+  // Restore saved image object whenever photoDataUrl is present on load or restore
   useEffect(() => {
-    const first =
-      profile.servicesAndPricing.split(',')[0]?.trim() ||
-      profile.industry ||
-      'Featured Service';
-    setHeadline(first);
-    setSubheadline(
-      profile.businessName
-        ? `${profile.industry || 'Trusted local service'} by ${profile.businessName} in ${
-            profile.location || 'your area'
-          }.`
-        : 'Enter your details in My Business Setup above to personalize this flyer.'
-    );
-    setBulletsText(deriveProfileBullets(profile).join('\n'));
-    setFooterContact(
-      [profile.businessName, profile.location].filter(Boolean).join(' · ') ||
-        'Your Business Name · City'
-    );
+    if (!photoDataUrl) {
+      setLoadedImg(null);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => setLoadedImg(img);
+    img.onerror = () => setLoadedImg(null);
+    img.src = photoDataUrl;
+  }, [photoDataUrl]);
+
+  // Reload draft if user restores a backup file
+  useEffect(() => {
+    if (draftRevision === 0) return;
+    const restored = readStorageJson<FlyerDraft | null>(STORAGE_KEYS.draftFlyer, null);
+    if (restored) {
+      setFormat(restored.format ?? 'post');
+      setTemplate(restored.template ?? 'split');
+      setPresetId(restored.presetId ?? BACKGROUND_PRESETS[0].id);
+      setBadgeText(restored.badgeText ?? 'LIMITED-TIME OFFER');
+      setHeadline(restored.headline ?? profileDefaults.headline);
+      setSubheadline(restored.subheadline ?? profileDefaults.subheadline);
+      setBulletsText(restored.bulletsText ?? profileDefaults.bulletsText);
+      setCtaText(restored.ctaText ?? 'Book or Claim Offer');
+      setFooterContact(restored.footerContact ?? profileDefaults.footerContact);
+      setPhotoDataUrl(restored.photoDataUrl ?? null);
+      setPhotoName(restored.photoName ?? null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftRevision]);
+
+  // Auto-save Promo Flyer draft on every change
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    const draftToSave: FlyerDraft = {
+      format,
+      template,
+      presetId,
+      badgeText,
+      headline,
+      subheadline,
+      bulletsText,
+      ctaText,
+      footerContact,
+      photoDataUrl:
+        photoDataUrl && photoDataUrl.length < 1_800_000 ? photoDataUrl : null,
+      photoName: photoDataUrl && photoDataUrl.length < 1_800_000 ? photoName : null,
+    };
+    writeStorageJson(STORAGE_KEYS.draftFlyer, draftToSave, true);
   }, [
-    profile.businessName,
-    profile.industry,
-    profile.location,
-    profile.servicesAndPricing,
-    profile.brandTone,
+    format,
+    template,
+    presetId,
+    badgeText,
+    headline,
+    subheadline,
+    bulletsText,
+    ctaText,
+    footerContact,
+    photoDataUrl,
+    photoName,
   ]);
+
+  const handleResetToProfile = () => {
+    const fresh = buildDefaultCopyFromProfile(profile);
+    setBadgeText(fresh.badgeText);
+    setHeadline(fresh.headline);
+    setSubheadline(fresh.subheadline);
+    setBulletsText(fresh.bulletsText);
+    setCtaText(fresh.ctaText);
+    setFooterContact(fresh.footerContact);
+  };
 
   const activePreset =
     BACKGROUND_PRESETS.find((p) => p.id === presetId) ?? BACKGROUND_PRESETS[0];
@@ -339,13 +422,15 @@ export function PromoStudioTool({
 
     const reader = new FileReader();
     reader.onload = () => {
+      const dataUrl = String(reader.result);
       const img = new Image();
       img.onload = () => {
         setLoadedImg(img);
+        setPhotoDataUrl(dataUrl);
         setPhotoName(file.name);
       };
       img.onerror = () => setPhotoError('Could not load that image file.');
-      img.src = String(reader.result);
+      img.src = dataUrl;
     };
     reader.readAsDataURL(file);
   };
@@ -770,6 +855,16 @@ export function PromoStudioTool({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={handleResetToProfile}
+              title="Re-fill copy from your active Business Setup"
+              className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset Copy
+            </button>
+
+            <button
+              type="button"
               disabled={aiLoading}
               onClick={handleAiWriteCopy}
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
@@ -910,6 +1005,7 @@ export function PromoStudioTool({
                       type="button"
                       onClick={() => {
                         setLoadedImg(null);
+                        setPhotoDataUrl(null);
                         setPhotoName(null);
                         if (photoInputRef.current) photoInputRef.current.value = '';
                       }}

@@ -1,10 +1,24 @@
-import { Moon, Settings, Sparkles, Sun, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+  Check,
+  Download,
+  HardDriveDownload,
+  Moon,
+  Settings,
+  Sparkles,
+  Sun,
+  Upload,
+  X,
+} from 'lucide-react';
 import type { AppSettings, ThemeMode } from '../types';
+import { parseAndValidateBackup, type BizPilotBackupPayload } from '../utils/storage';
 
 interface SettingsModalProps {
   isOpen: boolean;
   settings: AppSettings;
   onUpdateSettings: (next: AppSettings) => void;
+  onDownloadBackup: () => void;
+  onRestoreBackup: (backup: BizPilotBackupPayload) => void;
   onClose: () => void;
 }
 
@@ -12,8 +26,14 @@ export function SettingsModal({
   isOpen,
   settings,
   onUpdateSettings,
+  onDownloadBackup,
+  onRestoreBackup,
   onClose,
 }: SettingsModalProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
+
   if (!isOpen) return null;
 
   const setTheme = (theme: ThemeMode) => {
@@ -27,6 +47,31 @@ export function SettingsModal({
     });
   };
 
+  const handleRestoreFileChange = (file: File | null | undefined) => {
+    if (!file) return;
+    setBackupError(null);
+    setBackupNotice(null);
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const payload = parseAndValidateBackup(String(reader.result || ''));
+        onRestoreBackup(payload);
+        setBackupNotice(
+          'Backup restored! All business profiles, vault items, drafts, and plan status are loaded.'
+        );
+      } catch (err) {
+        setBackupError(
+          err instanceof Error ? err.message : 'Unable to read that backup file.'
+        );
+      } finally {
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      }
+    };
+    reader.onerror = () => setBackupError('Could not read the selected backup file.');
+    reader.readAsText(file);
+  };
+
   return (
     <div
       role="dialog"
@@ -34,7 +79,7 @@ export function SettingsModal({
       aria-labelledby="settings-modal-title"
       className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-enter"
     >
-      <div className="glass-card rounded-2xl max-w-md w-full overflow-hidden">
+      <div className="glass-card rounded-2xl max-w-md w-full overflow-hidden max-h-[92vh] overflow-y-auto">
         <div className="px-6 py-4 border-b border-slate-200 dark:border-emerald-500/20 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <span className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
@@ -48,7 +93,7 @@ export function SettingsModal({
                 Workspace Settings
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Preferences saved automatically in this browser
+                Auto-saved locally on every change
               </p>
             </div>
           </div>
@@ -134,7 +179,7 @@ export function SettingsModal({
                 <span>Liquid Cursor Contrail</span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Responsive liquid ribbon across desktop mouse & mobile touch, automatically tuned to your theme.
+                Responsive liquid ribbon across desktop mouse &amp; mobile touch, automatically tuned to your theme.
               </p>
             </div>
 
@@ -156,6 +201,66 @@ export function SettingsModal({
                 }`}
               />
             </button>
+          </div>
+
+          {/* 1-Click Backup & Restore */}
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800/80 space-y-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-50">
+                <HardDriveDownload className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />
+                <span>Backup &amp; Transfer Data</span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Export all business profiles, Saved Vault items, drafts, and BizPilot Plus status to move between devices anytime.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setBackupError(null);
+                  onDownloadBackup();
+                  setBackupNotice('Backup file (.json) downloaded.');
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download Backup File (.json)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-all duration-200 ease-out cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Restore From Backup
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={(e) => handleRestoreFileChange(e.target.files?.[0])}
+                className="hidden"
+              />
+            </div>
+
+            {backupNotice && (
+              <div className="flex items-start gap-2 text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2">
+                <Check className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{backupNotice}</span>
+              </div>
+            )}
+
+            {backupError && (
+              <div
+                role="alert"
+                className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/40 rounded-lg px-3 py-2"
+              >
+                {backupError}
+              </div>
+            )}
           </div>
         </div>
 

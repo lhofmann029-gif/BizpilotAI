@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -6,14 +6,22 @@ import {
   Lock,
   Plus,
   Printer,
+  RotateCcw,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import type { BusinessProfile } from '../../types';
+import {
+  readStorageJson,
+  STORAGE_KEYS,
+  writeStorageJson,
+  type InvoiceDraft,
+} from '../../utils/storage';
 
 interface InvoiceGeneratorToolProps {
   profile: BusinessProfile;
   isPro: boolean;
+  draftRevision?: number;
   onRequireUpgrade: (featureLabel?: string) => void;
 }
 
@@ -44,29 +52,56 @@ function parseProfileServices(
     });
 }
 
+function createDefaultDates() {
+  const issue = new Date().toISOString().slice(0, 10);
+  const dueObj = new Date();
+  dueObj.setDate(dueObj.getDate() + 14);
+  return { issue, due: dueObj.toISOString().slice(0, 10) };
+}
+
+function createInitialItems(profile: BusinessProfile): LineItem[] {
+  const initial = parseProfileServices(profile.servicesAndPricing);
+  if (initial.length > 0) {
+    return initial.slice(0, 2).map((item, idx) => ({
+      id: `init-${idx}`,
+      description: item.description,
+      quantity: 1,
+      unitPrice: item.price,
+    }));
+  }
+  return [{ id: 'item-1', description: '', quantity: 1, unitPrice: 0 }];
+}
+
 export function InvoiceGeneratorTool({
   profile,
   isPro,
+  draftRevision = 0,
   onRequireUpgrade,
 }: InvoiceGeneratorToolProps) {
-  const [docType, setDocType] = useState<'ESTIMATE' | 'INVOICE'>('ESTIMATE');
-  const [docNumber, setDocNumber] = useState('EST-1042');
-  const [issueDate, setIssueDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [dueDate, setDueDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 14);
-    return d.toISOString().slice(0, 10);
-  });
+  const savedDraft = readStorageJson<InvoiceDraft | null>(STORAGE_KEYS.draftInvoice, null);
+  const defaultDates = createDefaultDates();
+  const hasMountedRef = useRef(false);
+
+  const [docType, setDocType] = useState<'ESTIMATE' | 'INVOICE'>(
+    savedDraft?.docType ?? 'ESTIMATE'
+  );
+  const [docNumber, setDocNumber] = useState(savedDraft?.docNumber ?? 'EST-1042');
+  const [issueDate, setIssueDate] = useState(savedDraft?.issueDate ?? defaultDates.issue);
+  const [dueDate, setDueDate] = useState(savedDraft?.dueDate ?? defaultDates.due);
 
   const [bizContact, setBizContact] = useState(
-    profile.location ? `${profile.location} · billing@yourbusiness.com` : 'Phone · Email · Website'
+    savedDraft?.bizContact ??
+      (profile.location
+        ? `${profile.location} · billing@yourbusiness.com`
+        : 'Phone · Email · Website')
   );
-  const [clientName, setClientName] = useState('');
-  const [clientContact, setClientContact] = useState('');
-  const [taxRate, setTaxRate] = useState<number>(0);
-  const [discountAmount, setDiscountAmount] = useState<number>(0);
+  const [clientName, setClientName] = useState(savedDraft?.clientName ?? '');
+  const [clientContact, setClientContact] = useState(savedDraft?.clientContact ?? '');
+  const [taxRate, setTaxRate] = useState<number>(savedDraft?.taxRate ?? 0);
+  const [discountAmount, setDiscountAmount] = useState<number>(savedDraft?.discountAmount ?? 0);
   const [notes, setNotes] = useState(
-    'Thank you for your business! Accepted payments: Card, Bank Transfer, or Check.'
+    savedDraft?.notes ??
+      'Thank you for your business! Accepted payments: Card, Bank Transfer, or Check.'
   );
   const [copiedSummary, setCopiedSummary] = useState(false);
 
@@ -75,31 +110,88 @@ export function InvoiceGeneratorTool({
     [profile.servicesAndPricing]
   );
 
-  const [items, setItems] = useState<LineItem[]>(() => {
-    const initial = parseProfileServices(profile.servicesAndPricing);
-    if (initial.length > 0) {
-      return initial.slice(0, 2).map((item, idx) => ({
-        id: `init-${idx}`,
-        description: item.description,
-        quantity: 1,
-        unitPrice: item.price,
-      }));
-    }
-    return [{ id: 'item-1', description: '', quantity: 1, unitPrice: 0 }];
-  });
+  const [items, setItems] = useState<LineItem[]>(() =>
+    savedDraft?.items?.length ? savedDraft.items : createInitialItems(profile)
+  );
 
-  // Sync contact & seed rows cleanly when switching active Brand Profile
+  // Reload if backup is restored
   useEffect(() => {
-    if (profile.location) {
-      setBizContact(`${profile.location}`);
+    if (draftRevision === 0) return;
+    const restored = readStorageJson<InvoiceDraft | null>(STORAGE_KEYS.draftInvoice, null);
+    if (restored) {
+      setDocType(restored.docType ?? 'ESTIMATE');
+      setDocNumber(restored.docNumber ?? 'EST-1042');
+      setIssueDate(restored.issueDate ?? defaultDates.issue);
+      setDueDate(restored.dueDate ?? defaultDates.due);
+      setBizContact(restored.bizContact ?? (profile.location || 'Phone · Email · Website'));
+      setClientName(restored.clientName ?? '');
+      setClientContact(restored.clientContact ?? '');
+      setTaxRate(restored.taxRate ?? 0);
+      setDiscountAmount(restored.discountAmount ?? 0);
+      setNotes(
+        restored.notes ??
+          'Thank you for your business! Accepted payments: Card, Bank Transfer, or Check.'
+      );
+      if (restored.items?.length) setItems(restored.items);
     }
-  }, [profile.location]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftRevision]);
+
+  // Auto-save every invoice/estimate field & line item on any edit
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    const draftToSave: InvoiceDraft = {
+      docType,
+      docNumber,
+      issueDate,
+      dueDate,
+      bizContact,
+      clientName,
+      clientContact,
+      taxRate,
+      discountAmount,
+      notes,
+      items,
+    };
+    writeStorageJson(STORAGE_KEYS.draftInvoice, draftToSave, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    docType,
+    docNumber,
+    issueDate,
+    dueDate,
+    bizContact,
+    clientName,
+    clientContact,
+    taxRate,
+    discountAmount,
+    notes,
+    items,
+  ]);
 
   useEffect(() => {
     setDocNumber((prev) =>
       docType === 'INVOICE' ? prev.replace(/^EST-/, 'INV-') : prev.replace(/^INV-/, 'EST-')
     );
   }, [docType]);
+
+  const handleResetInvoice = () => {
+    const freshDates = createDefaultDates();
+    setDocType('ESTIMATE');
+    setDocNumber('EST-1042');
+    setIssueDate(freshDates.issue);
+    setDueDate(freshDates.due);
+    setBizContact(profile.location || 'Phone · Email · Website');
+    setClientName('');
+    setClientContact('');
+    setTaxRate(0);
+    setDiscountAmount(0);
+    setNotes('Thank you for your business! Accepted payments: Card, Bank Transfer, or Check.');
+    setItems(createInitialItems(profile));
+  };
 
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   const discount = Math.min(subtotal, Math.max(0, discountAmount || 0));
@@ -202,6 +294,15 @@ export function InvoiceGeneratorTool({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleResetInvoice}
+            title="Start a fresh blank invoice/estimate"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            New Blank
+          </button>
           <button
             type="button"
             onClick={handleCopySummary}

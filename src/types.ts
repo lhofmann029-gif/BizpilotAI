@@ -18,6 +18,7 @@ export type ToolId =
   | 'prompt'
   | 'studio'
   | 'invoice'
+  | 'pricing'
   | 'vault';
 
 export interface BusinessProfile {
@@ -39,7 +40,8 @@ export type VaultCategory =
   | 'Lead Follow-Up'
   | 'Ads & Offers'
   | 'Staff SOPs'
-  | 'AI Prompts';
+  | 'AI Prompts'
+  | 'Pricing & Profit';
 
 export interface SavedVaultItem {
   id: string;
@@ -107,32 +109,18 @@ export interface LeadFollowUpResult {
   touchpoints: FollowUpTouchpoint[];
 }
 
-// Tool 4: Ad, Flyer & Website Copywriter
-export interface MetaAdVariation {
-  angle: string;
-  primaryText: string;
-  headline: string;
-  callToAction: string;
-}
-
-export interface LandingHeadline {
-  headline: string;
-  subheadline: string;
-  proofLine: string;
-}
-
-export interface SeasonalOffer {
-  offerName: string;
-  hook: string;
-  terms: string;
-  urgencyLine: string;
-}
-
-export interface AdOfferResult {
-  angleSummary: string;
-  metaAds: MetaAdVariation[];
-  landingHeadlines: LandingHeadline[];
-  seasonalOffers: SeasonalOffer[];
+// Tool 4: Local Promo & QR Code Campaign Builder
+export interface LocalPromoResult {
+  socialAd: {
+    headline: string;
+    body: string;
+    cta: string;
+  };
+  vipBlast: {
+    subject: string;
+    message: string;
+  };
+  windowSignHook: string;
 }
 
 // Tool 5: Team SOP & Checklist Generator
@@ -174,5 +162,31 @@ export interface FlyerCopyResult {
   subheadline: string;
   bullets: string[];
   ctaText: string;
+}
+
+// Tool 9: Smart Pricing & Profit Strategist
+export interface PricingTier {
+  tierLabel: string;
+  packageName: string;
+  price: string;
+  tagline: string;
+  features: string[];
+  marginNote: string;
+}
+
+export interface PricingStrategyResult {
+  strategyOverview: string;
+  threeTierMenu: PricingTier[];
+  charmAndAnchorPricing: {
+    recommendedCharmPrice: string;
+    anchorStrategy: string;
+    whyItWorks: string;
+  };
+  upsellIdeas: Array<{
+    name: string;
+    suggestedPrice: string;
+    pitchLine: string;
+  }>;
+  priceExplanationScript: string;
 }
 

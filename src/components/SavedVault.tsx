@@ -17,6 +17,7 @@ const CATEGORIES: ('All' | VaultCategory)[] = [
   'Ads & Offers',
   'Staff SOPs',
   'AI Prompts',
+  'Pricing & Profit',
 ];
 
 export function SavedVault({
