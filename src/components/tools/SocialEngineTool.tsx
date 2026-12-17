@@ -10,17 +10,21 @@ import {
 } from 'lucide-react';
 import type {
   BusinessProfile,
+  RefineMode,
   SocialEngineResult,
   VaultCategory,
   VideoReelsResult,
 } from '../../types';
-import { generateToolOutput } from '../../utils/api';
+import { generateToolOutput, refineToolOutput } from '../../utils/api';
 import { CopySaveActions } from '../CopySaveActions';
+import { RefineBar } from '../RefineBar';
 
 interface SocialEngineToolProps {
   profile: BusinessProfile;
+  isPro: boolean;
   onBeforeGenerate: () => boolean;
   onGenerationSuccess: () => void;
+  onRequireUpgrade: (featureLabel?: string) => void;
   onSaveToVault: (item: {
     category: VaultCategory;
     title: string;
@@ -67,8 +71,10 @@ function readFileAsBase64(file: File): Promise<string> {
 
 export function SocialEngineTool({
   profile,
+  isPro,
   onBeforeGenerate,
   onGenerationSuccess,
+  onRequireUpgrade,
   onSaveToVault,
 }: SocialEngineToolProps) {
   const [mode, setMode] = useState<'video' | 'calendar'>('video');
@@ -94,6 +100,7 @@ export function SocialEngineTool({
 
   // Shared Status
   const [loading, setLoading] = useState(false);
+  const [refiningMode, setRefiningMode] = useState<RefineMode | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -195,6 +202,45 @@ export function SocialEngineTool({
     }
   };
 
+  const handleRefineVideo = async (refineMode: RefineMode) => {
+    if (!videoResult) return;
+    setRefiningMode(refineMode);
+    setError(null);
+    try {
+      const updated = await refineToolOutput<VideoReelsResult>(
+        'social_video',
+        profile,
+        videoResult,
+        refineMode
+      );
+      setVideoResult(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Refinement failed.');
+    } finally {
+      setRefiningMode(null);
+    }
+  };
+
+  const handleRefineCalendar = async (refineMode: RefineMode) => {
+    if (!calendarResult) return;
+    setRefiningMode(refineMode);
+    setError(null);
+    setFormatFilter('All');
+    try {
+      const updated = await refineToolOutput<SocialEngineResult>(
+        'social',
+        profile,
+        calendarResult,
+        refineMode
+      );
+      setCalendarResult(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Refinement failed.');
+    } finally {
+      setRefiningMode(null);
+    }
+  };
+
   const formats = calendarResult
     ? ['All', ...Array.from(new Set(calendarResult.posts.map((p) => p.format)))]
     : ['All'];
@@ -227,33 +273,44 @@ export function SocialEngineTool({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-enter">
       <div className="glass-card rounded-xl p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-800/80">
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800/80">
           <div>
-            <h2 className="text-xl font-bold text-slate-50">
-              Video-to-Viral Reels & Social Engine
+            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">
+              Video-to-Viral Reels &amp; Social Engine
             </h2>
-            <p className="text-sm text-slate-300 mt-1">
-              Tailored for <span className="font-medium text-emerald-300">{profile.businessName}</span>
-              <span className="mx-1.5 text-slate-500" aria-hidden="true">·</span>
-              <span>{profile.location}</span>
-              <span className="mx-1.5 text-slate-500" aria-hidden="true">·</span>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
+              Tailored strictly for{' '}
+              <span className="font-medium text-emerald-700 dark:text-emerald-300">
+                {profile.businessName.trim() || 'your business'}
+              </span>
+              {profile.location.trim() && (
+                <>
+                  <span className="mx-1.5 text-slate-400 dark:text-slate-500" aria-hidden="true">
+                    ·
+                  </span>
+                  <span>{profile.location}</span>
+                </>
+              )}
+              <span className="mx-1.5 text-slate-400 dark:text-slate-500" aria-hidden="true">
+                ·
+              </span>
               <span>{profile.brandTone} voice</span>
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-[#040b18]/80 border border-slate-800 rounded-lg">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#040b18]/80 border border-slate-200 dark:border-slate-800 rounded-lg">
             <button
               type="button"
               onClick={() => {
                 setMode('video');
                 setError(null);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
                 mode === 'video'
                   ? 'bg-emerald-500 text-slate-950 font-semibold'
-                  : 'text-slate-300 hover:text-white'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
               }`}
             >
               <Film className="w-3.5 h-3.5" />
@@ -265,10 +322,10 @@ export function SocialEngineTool({
                 setMode('calendar');
                 setError(null);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
                 mode === 'calendar'
                   ? 'bg-emerald-500 text-slate-950 font-semibold'
-                  : 'text-slate-300 hover:text-white'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
               }`}
             >
               <CalendarDays className="w-3.5 h-3.5" />
@@ -282,7 +339,7 @@ export function SocialEngineTool({
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
               {/* Drag-and-Drop Video Upload Box */}
               <div className="space-y-2">
-                <span className="block text-xs font-semibold text-slate-200">
+                <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
                   Upload Short Video Clip (.mp4, .mov, .webm)
                 </span>
 
@@ -307,10 +364,10 @@ export function SocialEngineTool({
                         fileInputRef.current?.click();
                       }
                     }}
-                    className={`border-2 border-dashed rounded-xl p-6 text-center transition-colors cursor-pointer ${
+                    className={`border-2 border-dashed rounded-xl p-6 text-center transition-all duration-200 ease-out cursor-pointer ${
                       isDragging
-                        ? 'border-emerald-400 bg-emerald-500/10'
-                        : 'border-slate-700 bg-[#040b18]/65 hover:border-emerald-400/70'
+                        ? 'border-emerald-500 bg-emerald-500/10'
+                        : 'border-slate-300 dark:border-slate-700 bg-slate-50/80 dark:bg-[#040b18]/65 hover:border-emerald-500/70'
                     }`}
                   >
                     <input
@@ -320,18 +377,18 @@ export function SocialEngineTool({
                       onChange={(e) => handleVideoFileSelect(e.target.files?.[0])}
                       className="hidden"
                     />
-                    <div className="w-10 h-10 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center mx-auto mb-3">
+                    <div className="w-10 h-10 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-3">
                       <UploadCloud className="w-5 h-5" />
                     </div>
-                    <p className="text-sm font-semibold text-slate-100">
-                      Drag & drop your video here, or click to browse
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      Drag &amp; drop your video here, or click to browse
                     </p>
-                    <p className="text-xs text-slate-400 mt-1">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                       Supports MP4, MOV, and WebM clips up to 15MB
                     </p>
                   </div>
                 ) : (
-                  <div className="border border-slate-700/80 rounded-xl p-3 bg-[#040b18]/80 space-y-3">
+                  <div className="border border-slate-200 dark:border-slate-700/80 rounded-xl p-3 bg-slate-50 dark:bg-[#040b18]/80 space-y-3">
                     {videoPreviewUrl && (
                       <video
                         src={videoPreviewUrl}
@@ -341,17 +398,17 @@ export function SocialEngineTool({
                     )}
                     <div className="flex items-center justify-between gap-3 px-1">
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-slate-100 truncate">
+                        <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
                           {videoFile.name}
                         </p>
-                        <p className="text-xs text-emerald-400 tabular-nums">
+                        <p className="text-xs text-emerald-600 dark:text-emerald-400 tabular-nums">
                           {(videoFile.size / (1024 * 1024)).toFixed(2)} MB · Ready for AI analysis
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={handleRemoveVideo}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-300 hover:bg-red-500/15 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-600 dark:text-red-300 hover:bg-red-500/15 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         Remove
@@ -360,7 +417,7 @@ export function SocialEngineTool({
                   </div>
                 )}
 
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Upload a short clip under 15MB for instant AI video analysis, or describe your video below.
                 </p>
               </div>
@@ -369,7 +426,7 @@ export function SocialEngineTool({
               <div className="space-y-2">
                 <label
                   htmlFor="video-description"
-                  className="block text-xs font-semibold text-slate-200"
+                  className="block text-xs font-semibold text-slate-800 dark:text-slate-200"
                 >
                   Optional Video Idea / Description
                 </label>
@@ -378,10 +435,14 @@ export function SocialEngineTool({
                   rows={6}
                   value={videoDescription}
                   onChange={(e) => setVideoDescription(e.target.value)}
-                  placeholder="Describe what happens in your clip or what you want to promote (e.g., 'Packing morning wholesale coffee orders', 'Before & after roof replacement', or 'Unboxing our new seasonal product line')."
-                  className="w-full px-3.5 py-2.5 text-sm text-slate-100 bg-[#040b18]/80 border border-slate-700/80 rounded-xl placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 focus:border-emerald-400 resize-y"
+                  placeholder={
+                    profile.businessName.trim()
+                      ? `Describe what happens in your clip for ${profile.businessName} (e.g., showcasing ${profile.servicesAndPricing.split(',')[0]?.replace(/\([^)]*\)/g, '').trim() || profile.industry || 'your signature service'}, behind-the-scenes work, or customer results).`
+                      : 'Describe what happens in your clip or what you want to promote for your business.'
+                  }
+                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-[#040b18]/80 border border-slate-300 dark:border-slate-700/80 rounded-xl placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 resize-y transition-all duration-200 ease-out"
                 />
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Works alongside your uploaded video or on its own if you prefer describing your idea.
                 </p>
               </div>
@@ -391,7 +452,7 @@ export function SocialEngineTool({
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {loading ? (
                   <>
@@ -411,17 +472,17 @@ export function SocialEngineTool({
           <form onSubmit={handleGenerateCalendar} className="mt-5 space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <span className="block text-xs font-semibold text-slate-200 mb-1.5">
+                <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
                   Calendar Length
                 </span>
-                <div className="grid grid-cols-2 gap-1 p-1 bg-[#040b18]/80 border border-slate-800 rounded-lg">
+                <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-[#040b18]/80 border border-slate-200 dark:border-slate-800 rounded-lg">
                   <button
                     type="button"
                     onClick={() => setDuration('7')}
-                    className={`px-3 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`px-3 py-2 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
                       duration === '7'
                         ? 'bg-emerald-500 text-slate-950 font-semibold'
-                        : 'text-slate-300 hover:text-white'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                     }`}
                   >
                     7-Day Sprint
@@ -429,10 +490,10 @@ export function SocialEngineTool({
                   <button
                     type="button"
                     onClick={() => setDuration('30')}
-                    className={`px-3 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`px-3 py-2 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
                       duration === '30'
                         ? 'bg-emerald-500 text-slate-950 font-semibold'
-                        : 'text-slate-300 hover:text-white'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                     }`}
                   >
                     30-Day Calendar
@@ -443,7 +504,7 @@ export function SocialEngineTool({
               <div className="md:col-span-2">
                 <label
                   htmlFor="social-focus"
-                  className="block text-xs font-semibold text-slate-200 mb-1.5"
+                  className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
                 >
                   Campaign Focus or Special Promotion (Optional)
                 </label>
@@ -452,20 +513,24 @@ export function SocialEngineTool({
                   type="text"
                   value={focus}
                   onChange={(e) => setFocus(e.target.value)}
-                  placeholder="e.g., Launch a weekend bundle, showcase behind-the-scenes craft, or promote a seasonal discount"
-                  className="w-full px-3.5 py-2 text-sm text-slate-100 bg-[#040b18]/80 border border-slate-700/80 rounded-lg placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 focus:border-emerald-400"
+                  placeholder={
+                    profile.businessName.trim()
+                      ? `Specify a focus for ${profile.businessName} (optional — e.g., highlight ${profile.servicesAndPricing.split(',')[0]?.replace(/\([^)]*\)/g, '').trim() || 'your flagship offer'} or a local seasonal promo)`
+                      : 'Specify a campaign focus or promotion (optional)'
+                  }
+                  className="w-full px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-[#040b18]/80 border border-slate-300 dark:border-slate-700/80 rounded-lg placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all duration-200 ease-out"
                 />
               </div>
             </div>
 
             <div className="flex items-center justify-between gap-4 pt-1">
-              <span className="text-xs text-slate-400">
-                Pulls directly from your saved Business Setup & offerings.
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Pulls directly from your saved Business Setup &amp; offerings.
               </span>
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {loading ? (
                   <>
@@ -487,22 +552,19 @@ export function SocialEngineTool({
       {error && (
         <div
           role="alert"
-          className="bg-red-950/60 border border-red-500/40 text-red-200 rounded-xl px-5 py-4 text-sm"
+          className="bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/40 text-red-700 dark:text-red-200 rounded-xl px-5 py-4 text-sm animate-enter"
         >
           {error}
         </div>
       )}
 
       {loading && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-enter">
           {[1, 2, 3, 4].map((idx) => (
-            <div
-              key={idx}
-              className="glass-card rounded-xl p-5 space-y-3 animate-pulse"
-            >
-              <div className="h-4 w-36 bg-slate-700 rounded" />
-              <div className="h-5 w-3/4 bg-slate-700 rounded" />
-              <div className="h-20 w-full bg-slate-800/80 rounded" />
+            <div key={idx} className="glass-card rounded-xl p-5 space-y-3">
+              <div className="h-4 w-36 rounded shimmer-line" />
+              <div className="h-5 w-3/4 rounded shimmer-line" />
+              <div className="h-20 w-full rounded shimmer-line" />
             </div>
           ))}
         </div>
@@ -510,17 +572,19 @@ export function SocialEngineTool({
 
       {/* Video Analysis Output */}
       {!loading && mode === 'video' && videoResult && (
-        <div className="space-y-6">
+        <div className="space-y-6 animate-enter">
           <div className="glass-card rounded-xl px-5 py-4">
-            <span className="text-xs font-semibold text-emerald-400">AI Video Breakdown</span>
-            <p className="text-sm text-slate-200 mt-1 leading-relaxed">
+            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+              AI Video Breakdown
+            </span>
+            <p className="text-sm text-slate-700 dark:text-slate-200 mt-1 leading-relaxed">
               {videoResult.videoObservations}
             </p>
           </div>
 
           <section className="glass-card rounded-xl p-5 space-y-3">
             <div className="flex items-center justify-between gap-3">
-              <h3 className="text-base font-bold text-slate-50">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
                 5 Scroll-Stopping On-Screen Text Hooks
               </h3>
               <CopySaveActions
@@ -533,26 +597,25 @@ export function SocialEngineTool({
               />
             </div>
 
-            <div className="divide-y divide-slate-800/80 border-t border-slate-800/80">
+            <div className="divide-y divide-slate-200 dark:divide-slate-800/80 border-t border-slate-200 dark:border-slate-800/80">
               {videoResult.onScreenHooks.map((hook, idx) => (
-                <div
-                  key={idx}
-                  className="py-3 flex items-center justify-between gap-4"
-                >
+                <div key={idx} className="py-3 flex items-center justify-between gap-4">
                   <div className="flex items-start gap-3 min-w-0">
-                    <span className="font-mono text-xs font-semibold text-emerald-400 mt-0.5 tabular-nums">
+                    <span className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5 tabular-nums">
                       0{idx + 1}
                     </span>
-                    <p className="text-sm font-medium text-slate-100">{hook}</p>
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                      {hook}
+                    </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleCopyHook(hook, idx)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {copiedHookIdx === idx ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                         Copied
                       </>
                     ) : (
@@ -568,8 +631,8 @@ export function SocialEngineTool({
           </section>
 
           <section className="space-y-3">
-            <h3 className="text-base font-bold text-slate-50">
-              3 Ready-to-Post Instagram & TikTok Captions
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+              3 Ready-to-Post Instagram &amp; TikTok Captions
             </h3>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               {videoResult.captions.map((item, idx) => {
@@ -580,12 +643,14 @@ export function SocialEngineTool({
                     className="glass-card rounded-xl p-5 flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-2.5">
-                      <div className="text-xs font-semibold text-emerald-400">{item.style}</div>
-                      <p className="text-sm text-slate-200 whitespace-pre-line leading-relaxed pt-2 border-t border-slate-800/80">
+                      <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                        {item.style}
+                      </div>
+                      <p className="text-sm text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed pt-2 border-t border-slate-200 dark:border-slate-800/80">
                         {item.caption}
                       </p>
                     </div>
-                    <div className="flex items-center justify-end pt-2 border-t border-slate-800/80">
+                    <div className="flex items-center justify-end pt-2 border-t border-slate-200 dark:border-slate-800/80">
                       <CopySaveActions
                         copyText={fullCaption}
                         copyLabel="Copy Caption"
@@ -604,22 +669,22 @@ export function SocialEngineTool({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <section className="glass-card rounded-xl p-5 flex flex-col justify-between gap-4">
               <div className="space-y-2">
-                <h3 className="text-sm font-bold text-slate-50">
-                  Targeted Hashtags ({profile.location})
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                  Targeted Hashtags{profile.location.trim() ? ` (${profile.location})` : ''}
                 </h3>
-                <p className="text-sm text-slate-300 leading-relaxed">
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   {videoResult.hashtags.join(' ')}
                 </p>
               </div>
-              <div className="flex items-center justify-end pt-2 border-t border-slate-800/80">
+              <div className="flex items-center justify-end pt-2 border-t border-slate-200 dark:border-slate-800/80">
                 <button
                   type="button"
                   onClick={handleCopyHashtags}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {copiedHashtags ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                       Copied Hashtags
                     </>
                   ) : (
@@ -634,12 +699,14 @@ export function SocialEngineTool({
 
             <section className="glass-card rounded-xl p-5 flex flex-col justify-between gap-4">
               <div className="space-y-2">
-                <h3 className="text-sm font-bold text-slate-50">Suggested Call-to-Action</h3>
-                <p className="text-sm font-medium text-slate-100 leading-relaxed">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                  Suggested Call-to-Action
+                </h3>
+                <p className="text-sm font-medium text-slate-800 dark:text-slate-100 leading-relaxed">
                   {videoResult.suggestedCta}
                 </p>
               </div>
-              <div className="flex items-center justify-end pt-2 border-t border-slate-800/80">
+              <div className="flex items-center justify-end pt-2 border-t border-slate-200 dark:border-slate-800/80">
                 <CopySaveActions
                   copyText={videoResult.suggestedCta}
                   copyLabel="Copy CTA"
@@ -651,22 +718,31 @@ export function SocialEngineTool({
               </div>
             </section>
           </div>
+
+          <RefineBar
+            isPro={isPro}
+            refiningMode={refiningMode}
+            onRefine={handleRefineVideo}
+            onRequireUpgrade={() => onRequireUpgrade('1-Click Regenerate & Refine')}
+          />
         </div>
       )}
 
       {/* Calendar Output */}
       {!loading && mode === 'calendar' && calendarResult && (
-        <div className="space-y-4">
+        <div className="space-y-4 animate-enter">
           <div className="glass-card rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-            <p className="text-sm text-slate-200 max-w-3xl">{calendarResult.strategySummary}</p>
+            <p className="text-sm text-slate-700 dark:text-slate-200 max-w-3xl">
+              {calendarResult.strategySummary}
+            </p>
             <button
               type="button"
               onClick={handleCopyAllHooks}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-200 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
             >
               {copiedAll ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   Copied All Hooks
                 </>
               ) : (
@@ -678,16 +754,16 @@ export function SocialEngineTool({
             </button>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-[#040b18]/80 border border-slate-800 rounded-lg w-fit overflow-x-auto max-w-full">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#040b18]/80 border border-slate-200 dark:border-slate-800 rounded-lg w-fit overflow-x-auto max-w-full">
             {formats.map((fmt) => (
               <button
                 key={fmt}
                 type="button"
                 onClick={() => setFormatFilter(fmt)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
                   formatFilter === fmt
                     ? 'bg-emerald-500 text-slate-950 font-semibold'
-                    : 'text-slate-300 hover:text-white'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
                 {fmt}
@@ -706,36 +782,40 @@ export function SocialEngineTool({
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <div className="flex items-center gap-2 text-xs text-slate-400">
-                          <span className="font-mono font-semibold text-slate-100 tabular-nums">
+                        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                          <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
                             Day {String(post.day).padStart(2, '0')}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span className="font-medium text-emerald-400">{post.format}</span>
+                          <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                            {post.format}
+                          </span>
                           <span aria-hidden="true">·</span>
                           <span>{post.theme}</span>
                         </div>
-                        <h3 className="text-base font-semibold text-slate-50 mt-1.5">
+                        <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50 mt-1.5">
                           “{post.reelHook}”
                         </h3>
                       </div>
                     </div>
 
-                    <p className="text-sm text-slate-200 whitespace-pre-line leading-relaxed pt-2 border-t border-slate-800/80">
+                    <p className="text-sm text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed pt-2 border-t border-slate-200 dark:border-slate-800/80">
                       {post.caption}
                     </p>
 
-                    <div className="text-xs text-slate-400 leading-relaxed">
+                    <div className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                       {post.hashtags.join(' ')}
                     </div>
 
-                    <div className="pt-2 border-t border-slate-800/80 text-xs text-slate-300">
-                      <span className="font-semibold text-emerald-300">Promo Idea: </span>
+                    <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 text-xs text-slate-700 dark:text-slate-300">
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                        Promo Idea:{' '}
+                      </span>
                       {post.localPromoIdea}
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-end pt-2 border-t border-slate-800/80">
+                  <div className="flex items-center justify-end pt-2 border-t border-slate-200 dark:border-slate-800/80">
                     <CopySaveActions
                       copyText={fullCopyText}
                       copyLabel="Copy Post"
@@ -749,6 +829,13 @@ export function SocialEngineTool({
               );
             })}
           </div>
+
+          <RefineBar
+            isPro={isPro}
+            refiningMode={refiningMode}
+            onRefine={handleRefineCalendar}
+            onRequireUpgrade={() => onRequireUpgrade('1-Click Regenerate & Refine')}
+          />
         </div>
       )}
     </div>

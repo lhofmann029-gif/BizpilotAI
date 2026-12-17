@@ -7,7 +7,8 @@ export type ApiToolKey =
   | 'followup'
   | 'ads'
   | 'sop'
-  | 'prompt';
+  | 'prompt'
+  | 'flyer_copy';
 
 export interface ToolPromptConfig {
   systemInstruction: string;
@@ -15,11 +16,18 @@ export interface ToolPromptConfig {
   schema: Record<string, unknown>;
 }
 
+function buildStrictBusinessLock(profile: BusinessProfile): string {
+  const name = profile.businessName?.trim() || 'this business';
+  const industry = profile.industry?.trim() || 'local business';
+  const city = profile.location?.trim() || 'their local service area';
+  return `You are the dedicated AI assistant exclusively for ${name}, a ${industry} located in ${city}. Never mention, invent, or reference any other business name, industry, or unrelated services. Strictly use only ${name}'s services, pricing, location (${city}), and ${profile.brandTone || 'Friendly'} brand voice.`;
+}
+
 function formatProfileBlock(profile: BusinessProfile): string {
   return [
-    `Business Name: ${profile.businessName || 'Small Business'}`,
-    `What Business Does / Industry: ${profile.industry || 'Local Business'}`,
-    `City / Location: ${profile.location || 'Local Area'}`,
+    `Business Name: ${profile.businessName || 'Not provided'}`,
+    `What Business Does / Industry: ${profile.industry || 'Not provided'}`,
+    `City / Location: ${profile.location || 'Not provided'}`,
     `Main Products or Services: ${profile.servicesAndPricing || 'Core offerings'}`,
     `Brand Voice: ${profile.brandTone || 'Friendly'}`,
   ].join('\n');
@@ -31,14 +39,20 @@ export function buildToolPrompt(
   payload: Record<string, unknown>
 ): ToolPromptConfig {
   const profileContext = formatProfileBlock(profile);
+  const businessLock = buildStrictBusinessLock(profile);
+
+  const finalize = (config: ToolPromptConfig): ToolPromptConfig => ({
+    ...config,
+    systemInstruction: `${businessLock}\n\n${config.systemInstruction}`,
+  });
 
   switch (tool) {
     case 'social_video': {
       const hasVideo = Boolean(payload.videoData && payload.videoMimeType);
       const description = String(payload.description || '').trim();
-      return {
+      return finalize({
         systemInstruction:
-          'You are an elite short-form video strategist and local-business social media copywriter (Instagram Reels & TikTok). Watch/analyze the uploaded video clip carefully (every visual scene, action, service, and setting) and combine it with the Business Setup to write scroll-stopping on-screen text hooks, ready-to-paste captions, niche + local hashtags, and a high-converting call-to-action.',
+          'You are an elite short-form video strategist and social media copywriter (Instagram Reels & TikTok). Watch/analyze the uploaded video clip carefully (every visual scene, action, service, and setting) and combine it with the Business Setup to write scroll-stopping on-screen text hooks, ready-to-paste captions, niche + local hashtags, and a high-converting call-to-action.',
         userPrompt: `${
           hasVideo
             ? 'Watch and analyze the attached short video clip for this business:'
@@ -87,15 +101,15 @@ export function buildToolPrompt(
             'suggestedCta',
           ],
         },
-      };
+      });
     }
 
     case 'social': {
       const duration = payload.duration === '30' ? 30 : 7;
       const focus = String(payload.focus || '').trim();
-      return {
+      return finalize({
         systemInstruction:
-          'You are an elite local-business social media strategist and copywriter. You write scroll-stopping Instagram Reels hooks, high-converting captions, local hashtags, and neighborhood promotion ideas tailored specifically to the business setup, city/service area, services, pricing, and brand voice. Never use generic filler.',
+          'You are an elite social media strategist and copywriter. You write scroll-stopping Instagram Reels hooks, high-converting captions, local hashtags, and neighborhood promotion ideas tailored specifically to the saved business setup, city/service area, services, pricing, and brand voice. Never use generic filler or invent unrelated examples.',
         userPrompt: `Create a complete ${duration}-day social media content calendar for this business:\n\n${profileContext}\n\nCampaign Focus / Notes: ${focus || 'Balanced mix of authority, behind-the-scenes, social proof, and booking offers'}\n\nRequirements:\n- Generate exactly ${duration} daily posts (Day 1 through Day ${duration}).\n- Keep each caption punchy, ready to copy-paste, and matched to the ${profile.brandTone} brand voice.\n- Include local city references (${profile.location}) and real services/pricing where helpful.\n- Provide 5–7 relevant local + niche hashtags per post (formatted with #).`,
         schema: {
           type: 'object',
@@ -123,14 +137,14 @@ export function buildToolPrompt(
           },
           required: ['strategySummary', 'posts'],
         },
-      };
+      });
     }
 
     case 'review': {
       const reviewText = String(payload.reviewText || '').trim();
       const rating = Number(payload.rating || 5);
       const reviewerName = String(payload.reviewerName || '').trim();
-      return {
+      return finalize({
         systemInstruction:
           'You are a Google Business Profile reputation and local SEO specialist. You craft authentic, thoughtful review replies that protect brand reputation, delight customers, and naturally reinforce local search keywords without sounding robotic.',
         userPrompt: `Write 3 tailored Google Business Profile review replies for this business:\n\n${profileContext}\n\nCustomer Rating: ${rating} out of 5 stars\nReviewer Name: ${reviewerName || 'Valued Client'}\nCustomer Review:\n"""\n${reviewText}\n"""\n\nRequirements:\nProvide exactly 3 responses:\n1. "Short & Gracious" (2-3 crisp sentences, warm and quick to read)\n2. "Warm & Personal" (thoughtful, empathetic, addresses specifics from their review in the ${profile.brandTone} voice)\n3. "SEO-Boosted" (naturally weaves in Business Name, ${profile.location}, and 1-2 relevant services without keyword stuffing; if the review is negative/low-star, remains de-escalating, accountable, and invites offline resolution while still mentioning the business name and care standards).`,
@@ -157,13 +171,13 @@ export function buildToolPrompt(
           },
           required: ['sentimentSummary', 'responses'],
         },
-      };
+      });
     }
 
     case 'followup': {
       const scenario = String(payload.scenario || 'Unpaid Quote / Estimate').trim();
       const leadDetails = String(payload.leadDetails || '').trim();
-      return {
+      return finalize({
         systemInstruction:
           'You are a high-converting local service sales & retention copywriter. You write natural, non-pushy SMS, Email, and DM follow-up sequences that recover lost revenue, reduce no-shows, and reactivate past clients.',
         userPrompt: `Create a complete multi-channel follow-up sequence for this business:\n\n${profileContext}\n\nFollow-Up Scenario: ${scenario}\nSpecific Context / Lead Details: ${leadDetails || 'Standard prospect inquiring about core services'}\n\nRequirements:\n- Include 5 sequential touchpoints mixing SMS, Email, and Instagram/Facebook DM.\n- Use placeholders like [First Name] where appropriate.\n- Keep SMS messages under 320 characters so they feel human and readable.\n- Match the ${profile.brandTone} brand voice and reference real services/location naturally.`,
@@ -189,15 +203,15 @@ export function buildToolPrompt(
           },
           required: ['sequenceTitle', 'strategyNote', 'touchpoints'],
         },
-      };
+      });
     }
 
     case 'ads': {
       const offerGoal = String(payload.offerGoal || '').trim();
       const focusType = String(payload.focusType || 'Full Campaign Pack').trim();
-      return {
+      return finalize({
         systemInstruction:
-          'You are a direct-response local marketing copywriter who has written profitable Meta ads, landing pages, and seasonal offers for thousands of local brick-and-mortar and service businesses.',
+          'You are a direct-response local marketing copywriter writing profitable Meta ads, landing pages, and seasonal offers exclusively for this specific business.',
         userPrompt: `Create high-converting ad, website, and offer copy for this business:\n\n${profileContext}\n\nFocus Deliverable: ${focusType}\nSpecific Offer / Goal: ${offerGoal || 'Drive local bookings and new client consultations using core services'}\n\nRequirements:\n- Generate 3 Meta (Facebook/Instagram) Ad variations with distinct angles, primary text, headline, and CTA.\n- Generate 3 Website Landing Page Hero Headlines with matching subheadlines and local proof lines.\n- Generate 2 Seasonal Promo Offers with compelling names, hooks, clear terms, and urgency lines.`,
         schema: {
           type: 'object',
@@ -244,15 +258,15 @@ export function buildToolPrompt(
           },
           required: ['angleSummary', 'metaAds', 'landingHeadlines', 'seasonalOffers'],
         },
-      };
+      });
     }
 
     case 'sop': {
       const sopType = String(payload.sopType || 'Opening & Closing Checklist').trim();
       const customNotes = String(payload.customNotes || '').trim();
-      return {
+      return finalize({
         systemInstruction:
-          'You are a small-business operations consultant who creates clear, practical, staff-ready Standard Operating Procedures (SOPs), training checklists, and front-desk scripts that employees actually follow.',
+          'You are a small-business operations consultant who creates clear, practical, staff-ready Standard Operating Procedures (SOPs), training checklists, and front-desk scripts tailored exclusively to this business.',
         userPrompt: `Build a complete, printable Staff SOP & Training Checklist for this business:\n\n${profileContext}\n\nSOP Type: ${sopType}\nSpecific Rules / Notes: ${customNotes || 'Standard best practices for high-touch customer service and operational consistency'}\n\nRequirements:\n- Include 6–10 concrete, chronological checklist steps with clear verification criteria.\n- Include 2 word-for-word staff scripts relevant to this SOP (e.g., phone greeting, objection handling, or handoff).\n- Include 4 concise Quality Standards for team accountability.`,
         schema: {
           type: 'object',
@@ -289,7 +303,7 @@ export function buildToolPrompt(
           },
           required: ['title', 'purpose', 'roleOwner', 'estimatedTime', 'checklist', 'scripts', 'qualityStandards'],
         },
-      };
+      });
     }
 
     case 'prompt': {
@@ -297,9 +311,9 @@ export function buildToolPrompt(
       const taskGoal = String(payload.taskGoal || '').trim();
       const outputNeeds = String(payload.outputNeeds || '').trim();
       const isClaude = targetModel.toLowerCase().includes('claude');
-      return {
+      return finalize({
         systemInstruction:
-          'You are a Master AI Prompt Architect. You engineer precision, copy-paste-ready system and task prompts tailored to specific LLM architectures (XML-tagged prompts for Claude; structured Markdown system directives for ChatGPT and Gemini) pre-loaded with the user’s exact business setup.',
+          'You are a Master AI Prompt Architect. You engineer precision, copy-paste-ready system and task prompts tailored to specific LLM architectures (XML-tagged prompts for Claude; structured Markdown system directives for ChatGPT and Gemini) pre-loaded exclusively with this user’s exact business setup.',
         userPrompt: `Architect a master prompt for ${targetModel} tailored to this business:\n\n${profileContext}\n\nTarget AI Tool: ${targetModel}\nOwner's Goal / Task: ${taskGoal}\nDesired Output / Constraints: ${outputNeeds || 'Actionable, ready-to-use business deliverable'}\n\nRequirements:\n- ${isClaude ? 'Use authentic XML tags inside masterPrompt (<role>, <business_context>, <task>, <process>, <constraints>, <output_format>) optimized for Claude.' : `Use crisp, structured Markdown sections (## Role, ## Business Context, ## Objective, ## Step-by-Step Instructions, ## Constraints, ## Output Format) optimized for ${targetModel}.`}\n- Embed the saved Business Setup details directly inside the prompt so the owner never has to re-type them.\n- Include 3 practical tips on how to iterate or get the best output from this prompt.`,
         schema: {
           type: 'object',
@@ -312,7 +326,55 @@ export function buildToolPrompt(
           },
           required: ['promptTitle', 'targetModel', 'whyItWorks', 'masterPrompt', 'usageTips'],
         },
-      };
+      });
+    }
+
+    case 'flyer_copy': {
+      const campaignIdea = String(payload.campaignIdea || '').trim();
+      return finalize({
+        systemInstruction:
+          'You are an agency graphic designer and direct-response flyer copywriter. You write ultra-crisp, scannable promo flyer and social banner copy (badge, bold headline, concise subheadline, 3 short bullet highlights, and an action CTA) tailored exclusively to this business.',
+        userPrompt: `Write ready-to-design promotional graphic copy for this business:\n\n${profileContext}\n\nOptional Campaign Focus: ${campaignIdea || 'Highlight our signature product or service with a clear local offer'}\n\nRequirements:\n- badgeText: short uppercase eyebrow/discount tag (2-4 words, e.g. LIMITED TIME OFFER).\n- headline: punchy 4-8 word display headline referencing the business's real offering.\n- subheadline: crisp 1-sentence value proposition (max 18 words).\n- bullets: exactly 3 concise bullet points (3-6 words each) highlighting specific benefits or pricing.\n- ctaText: short action button label (3-5 words).`,
+        schema: {
+          type: 'object',
+          properties: {
+            badgeText: { type: 'string' },
+            headline: { type: 'string' },
+            subheadline: { type: 'string' },
+            bullets: { type: 'array', items: { type: 'string' } },
+            ctaText: { type: 'string' },
+          },
+          required: ['badgeText', 'headline', 'subheadline', 'bullets', 'ctaText'],
+        },
+      });
     }
   }
 }
+
+export function buildRefinePrompt(
+  tool: ApiToolKey,
+  profile: BusinessProfile,
+  currentResult: unknown,
+  refineMode: 'shorter' | 'persuasive' | 'luxury' | 'spanish'
+): ToolPromptConfig {
+  const baseConfig = buildToolPrompt(tool, profile, {});
+  const profileContext = formatProfileBlock(profile);
+
+  const directiveMap: Record<'shorter' | 'persuasive' | 'luxury' | 'spanish', string> = {
+    shorter:
+      'Rewrite EVERY text item to be 35% to 45% shorter, tighter, and more scannable while preserving every offer, detail, and call-to-action.',
+    persuasive:
+      'Rewrite EVERY text item to be noticeably more persuasive—stronger emotional hooks, clearer customer outcomes, social proof framing, and compelling calls-to-action without sounding spammy.',
+    luxury:
+      'Elevate EVERY text item to an upscale, boutique, luxury-hospitality tone—polished, calm authority, elevated vocabulary, zero discounts-bin hype.',
+    spanish:
+      'Translate ALL generated text values into natural, fluent, idiomatic Spanish tailored to small business customers (keep JSON property keys exact, and keep hashtags in natural Spanish/bilingual local tags).',
+  };
+
+  return {
+    systemInstruction: `${baseConfig.systemInstruction}\n\nYou are performing a 1-click refinement pass on an existing JSON deliverable. Preserve the exact JSON structure, array lengths, and meaning while applying the requested transformation cleanly.`,
+    userPrompt: `Business Setup:\n${profileContext}\n\nRefinement Goal: ${directiveMap[refineMode]}\n\nExisting Deliverable JSON to Refine:\n${JSON.stringify(currentResult)}\n\nReturn the refined deliverable matching the exact JSON schema.`,
+    schema: baseConfig.schema,
+  };
+}
+

@@ -1,13 +1,21 @@
 import { useState } from 'react';
 import { Loader2, Terminal } from 'lucide-react';
-import type { BusinessProfile, PromptArchitectResult, VaultCategory } from '../../types';
-import { generateToolOutput } from '../../utils/api';
+import type {
+  BusinessProfile,
+  PromptArchitectResult,
+  RefineMode,
+  VaultCategory,
+} from '../../types';
+import { generateToolOutput, refineToolOutput } from '../../utils/api';
 import { CopySaveActions } from '../CopySaveActions';
+import { RefineBar } from '../RefineBar';
 
 interface PromptArchitectToolProps {
   profile: BusinessProfile;
+  isPro: boolean;
   onBeforeGenerate: () => boolean;
   onGenerationSuccess: () => void;
+  onRequireUpgrade: (featureLabel?: string) => void;
   onSaveToVault: (item: {
     category: VaultCategory;
     title: string;
@@ -34,22 +42,37 @@ const TARGET_MODELS = [
   },
 ];
 
-const QUICK_TASKS = [
-  'Create a 90-day local SEO & Google Maps growth plan',
-  'Draft a quarterly employee performance review rubric',
-  'Analyze my pricing and design a higher-margin bundle or VIP tier',
-];
+function buildQuickTasks(profile: BusinessProfile): string[] {
+  const biz = profile.businessName.trim() || 'my business';
+  const city = profile.location.trim() || 'my local area';
+  const leadOffer =
+    profile.servicesAndPricing
+      .split(',')[0]
+      ?.replace(/\([^)]*\)/g, '')
+      .trim() ||
+    profile.industry.trim() ||
+    'core offering';
+
+  return [
+    `Create a 90-day local growth & referral plan for ${biz} in ${city}`,
+    `Draft a team training & quality scorecard tailored for ${biz}`,
+    `Package and bundle ${leadOffer} at ${biz} to boost average order value`,
+  ];
+}
 
 export function PromptArchitectTool({
   profile,
+  isPro,
   onBeforeGenerate,
   onGenerationSuccess,
+  onRequireUpgrade,
   onSaveToVault,
 }: PromptArchitectToolProps) {
   const [targetModel, setTargetModel] = useState(TARGET_MODELS[0].id);
   const [taskGoal, setTaskGoal] = useState('');
   const [outputNeeds, setOutputNeeds] = useState('');
   const [loading, setLoading] = useState(false);
+  const [refiningMode, setRefiningMode] = useState<RefineMode | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PromptArchitectResult | null>(null);
 
@@ -78,37 +101,59 @@ export function PromptArchitectTool({
     }
   };
 
+  const handleRefine = async (refineMode: RefineMode) => {
+    if (!result) return;
+    setRefiningMode(refineMode);
+    setError(null);
+    try {
+      const updated = await refineToolOutput<PromptArchitectResult>(
+        'prompt',
+        profile,
+        result,
+        refineMode
+      );
+      setResult(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Refinement failed.');
+    } finally {
+      setRefiningMode(null);
+    }
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-enter">
       <div className="glass-card rounded-xl p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-800/80">
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800/80">
           <div>
-            <h2 className="text-xl font-bold text-slate-50">
+            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">
               Master AI Prompt Builder
             </h2>
-            <p className="text-sm text-slate-300 mt-1">
-              Turn any rough business goal into an engineered, copy-pasteable prompt pre-loaded with{' '}
-              <span className="font-medium text-emerald-300">{profile.businessName}</span> context.
+            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
+              Turn any rough business goal into an engineered, copy-pasteable prompt pre-loaded strictly with{' '}
+              <span className="font-medium text-emerald-700 dark:text-emerald-300">
+                {profile.businessName.trim() || 'your business'}
+              </span>{' '}
+              context.
             </p>
           </div>
         </div>
 
         <form onSubmit={handleGenerate} className="mt-5 space-y-4">
           <div>
-            <span className="block text-xs font-semibold text-slate-200 mb-1.5">
+            <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
               Target AI Platform
             </span>
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#040b18]/80 border border-slate-800 rounded-lg w-fit">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-[#040b18]/80 border border-slate-200 dark:border-slate-800 rounded-lg w-fit">
               {TARGET_MODELS.map((m) => (
                 <button
                   key={m.id}
                   type="button"
                   title={m.hint}
                   onClick={() => setTargetModel(m.id)}
-                  className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
                     targetModel === m.id
                       ? 'bg-emerald-500 text-slate-950 font-semibold'
-                      : 'text-slate-300 hover:text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {m.label}
@@ -121,20 +166,20 @@ export function PromptArchitectTool({
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
               <label
                 htmlFor="prompt-goal"
-                className="text-xs font-semibold text-slate-200"
+                className="text-xs font-semibold text-slate-800 dark:text-slate-200"
               >
                 What rough business goal do you want to solve?
               </label>
               <div className="flex flex-wrap items-center gap-1.5">
-                {QUICK_TASKS.map((qt, i) => (
+                {buildQuickTasks(profile).map((qt, i) => (
                   <button
-                    key={qt}
+                    key={i}
                     type="button"
                     onClick={() => {
                       setTaskGoal(qt);
                       setError(null);
                     }}
-                    className="px-2 py-1 text-xs text-slate-300 bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-300 border border-slate-700/70 rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="px-2 py-1 text-xs text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-800 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700/70 rounded transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     Example {i + 1}
                   </button>
@@ -146,15 +191,19 @@ export function PromptArchitectTool({
               rows={3}
               value={taskGoal}
               onChange={(e) => setTaskGoal(e.target.value)}
-              placeholder="e.g., Build a 90-day local SEO & partner referral playbook with outreach templates for nearby complementary businesses."
-              className="w-full px-3.5 py-2.5 text-sm text-slate-100 bg-[#040b18]/80 border border-slate-700/80 rounded-lg placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 focus:border-emerald-400 resize-y"
+              placeholder={
+                profile.businessName.trim()
+                  ? `Describe the exact outcome you want for ${profile.businessName} (${profile.industry || 'your business'})...`
+                  : 'Describe the exact business goal or project you want the AI prompt to solve...'
+              }
+              className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-[#040b18]/80 border border-slate-300 dark:border-slate-700/80 rounded-lg placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 resize-y transition-all duration-200 ease-out"
             />
           </div>
 
           <div>
             <label
               htmlFor="prompt-constraints"
-              className="block text-xs font-semibold text-slate-200 mb-1.5"
+              className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
             >
               Desired Format or Constraints (Optional)
             </label>
@@ -164,7 +213,7 @@ export function PromptArchitectTool({
               value={outputNeeds}
               onChange={(e) => setOutputNeeds(e.target.value)}
               placeholder="e.g., Output as a markdown table + weekly action checklist, avoid corporate jargon"
-              className="w-full px-3.5 py-2 text-sm text-slate-100 bg-[#040b18]/80 border border-slate-700/80 rounded-lg placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 focus:border-emerald-400"
+              className="w-full px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-[#040b18]/80 border border-slate-300 dark:border-slate-700/80 rounded-lg placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all duration-200 ease-out"
             />
           </div>
 
@@ -172,7 +221,7 @@ export function PromptArchitectTool({
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
             >
               {loading ? (
                 <>
@@ -193,62 +242,75 @@ export function PromptArchitectTool({
       {error && (
         <div
           role="alert"
-          className="bg-red-950/60 border border-red-500/40 text-red-200 rounded-xl px-5 py-4 text-sm"
+          className="bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/40 text-red-700 dark:text-red-200 rounded-xl px-5 py-4 text-sm animate-enter"
         >
           {error}
         </div>
       )}
 
       {loading && (
-        <div className="glass-card rounded-xl p-6 space-y-4 animate-pulse">
-          <div className="h-5 w-48 bg-slate-700 rounded" />
-          <div className="h-56 w-full bg-slate-800/80 rounded" />
+        <div className="glass-card rounded-xl p-6 space-y-4 animate-enter">
+          <div className="h-5 w-48 rounded shimmer-line" />
+          <div className="h-56 w-full rounded shimmer-line" />
         </div>
       )}
 
       {!loading && result && (
-        <article className="glass-card rounded-xl p-6 space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-800/80">
-            <div>
-              <div className="text-xs font-semibold text-emerald-400">
-                Engineered for {result.targetModel}
+        <div className="space-y-4 animate-enter">
+          <article className="glass-card rounded-xl p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800/80">
+              <div>
+                <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                  Engineered for {result.targetModel}
+                </div>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-slate-50 mt-0.5">
+                  {result.promptTitle}
+                </h3>
+                <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
+                  {result.whyItWorks}
+                </p>
               </div>
-              <h3 className="text-lg font-bold text-slate-50 mt-0.5">{result.promptTitle}</h3>
-              <p className="text-sm text-slate-300 mt-1">{result.whyItWorks}</p>
+
+              <CopySaveActions
+                copyText={result.masterPrompt}
+                copyLabel="Copy Master Prompt"
+                vaultCategory="AI Prompts"
+                vaultTitle={result.promptTitle}
+                vaultSubtitle={`${result.targetModel} · ${profile.businessName}`}
+                onSaveToVault={onSaveToVault}
+              />
             </div>
 
-            <CopySaveActions
-              copyText={result.masterPrompt}
-              copyLabel="Copy Master Prompt"
-              vaultCategory="AI Prompts"
-              vaultTitle={result.promptTitle}
-              vaultSubtitle={`${result.targetModel} · ${profile.businessName}`}
-              onSaveToVault={onSaveToVault}
-            />
-          </div>
+            <pre className="bg-slate-900 dark:bg-[#040b18]/90 border border-slate-800 text-emerald-100 rounded-lg p-5 text-xs sm:text-sm font-mono whitespace-pre-wrap leading-relaxed overflow-x-auto">
+              {result.masterPrompt}
+            </pre>
 
-          <pre className="bg-[#040b18]/90 border border-slate-800 text-emerald-100 rounded-lg p-5 text-xs sm:text-sm font-mono whitespace-pre-wrap leading-relaxed overflow-x-auto">
-            {result.masterPrompt}
-          </pre>
+            {result.usageTips?.length > 0 && (
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80">
+                <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 mb-2">
+                  How to Get the Best Output
+                </h4>
+                <ul className="space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
+                  {result.usageTips.map((tip, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <span className="font-mono text-xs text-emerald-700 dark:text-emerald-400 font-semibold mt-0.5 tabular-nums">
+                        0{idx + 1}.
+                      </span>
+                      <span>{tip}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </article>
 
-          {result.usageTips?.length > 0 && (
-            <div className="pt-2 border-t border-slate-800/80">
-              <h4 className="text-xs font-bold text-slate-100 mb-2">
-                How to Get the Best Output
-              </h4>
-              <ul className="space-y-1.5 text-sm text-slate-300">
-                {result.usageTips.map((tip, idx) => (
-                  <li key={idx} className="flex items-start gap-2">
-                    <span className="font-mono text-xs text-emerald-400 font-semibold mt-0.5 tabular-nums">
-                      0{idx + 1}.
-                    </span>
-                    <span>{tip}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </article>
+          <RefineBar
+            isPro={isPro}
+            refiningMode={refiningMode}
+            onRefine={handleRefine}
+            onRequireUpgrade={() => onRequireUpgrade('1-Click Regenerate & Refine')}
+          />
+        </div>
       )}
     </div>
   );

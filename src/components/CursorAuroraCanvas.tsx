@@ -1,4 +1,10 @@
 import { useEffect, useRef } from 'react';
+import type { ThemeMode } from '../types';
+
+interface CursorAuroraCanvasProps {
+  enabled: boolean;
+  theme: ThemeMode;
+}
 
 interface TrailNode {
   x: number;
@@ -21,10 +27,12 @@ interface LiquidDroplet {
   bright: boolean;
 }
 
-export function CursorAuroraCanvas() {
+export function CursorAuroraCanvas({ enabled, theme }: CursorAuroraCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
+
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d', { alpha: true });
@@ -33,6 +41,8 @@ export function CursorAuroraCanvas() {
     const reducedMotion = window.matchMedia(
       '(prefers-reduced-motion: reduce)'
     ).matches;
+
+    const isDark = theme === 'dark';
 
     let width = window.innerWidth;
     let height = window.innerHeight;
@@ -91,7 +101,7 @@ export function CursorAuroraCanvas() {
         vy: Math.sin(angle) * drift + vyBias * 0.12 - 0.2,
         radius: 18 + Math.random() * 18,
         maxRadius: 56 + Math.random() * 54,
-        alpha: 0.44 + Math.random() * 0.34,
+        alpha: isDark ? 0.44 + Math.random() * 0.34 : 0.26 + Math.random() * 0.22,
         life: 0,
         maxLife: 46 + Math.random() * 30,
         bright: Math.random() > 0.45,
@@ -138,6 +148,10 @@ export function CursorAuroraCanvas() {
     window.addEventListener('touchend', handleTouchEnd, { passive: true });
     window.addEventListener('touchcancel', handleTouchEnd, { passive: true });
 
+    // Adaptive RGB stops for Dark Mode (difference blend) vs Crisp Bright Mode (multiply blend)
+    const primaryRgb = isDark ? '52, 211, 153' : '16, 185, 129';
+    const highlightRgb = isDark ? '167, 243, 208' : '110, 231, 183';
+
     let frameId = 0;
     const render = () => {
       ctx.clearRect(0, 0, width, height);
@@ -166,7 +180,6 @@ export function CursorAuroraCanvas() {
         }
       }
 
-      // Age trail nodes and remove expired
       for (let i = nodes.length - 1; i >= 0; i--) {
         nodes[i].life += 1;
         if (nodes[i].life >= nodes[i].maxLife) {
@@ -174,7 +187,7 @@ export function CursorAuroraCanvas() {
         }
       }
 
-      // 1. Soft radial liquid droplets (#34d399 and #a7f3d0)
+      // 1. Soft radial liquid droplets
       for (let i = droplets.length - 1; i >= 0; i--) {
         const d = droplets[i];
         d.life += 1;
@@ -196,13 +209,13 @@ export function CursorAuroraCanvas() {
 
         const grad = ctx.createRadialGradient(d.x, d.y, 0, d.x, d.y, r);
         if (d.bright) {
-          grad.addColorStop(0, `rgba(167, 243, 208, ${alpha})`);
-          grad.addColorStop(0.45, `rgba(52, 211, 153, ${alpha * 0.65})`);
-          grad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+          grad.addColorStop(0, `rgba(${highlightRgb}, ${alpha})`);
+          grad.addColorStop(0.45, `rgba(${primaryRgb}, ${alpha * 0.65})`);
+          grad.addColorStop(1, `rgba(${primaryRgb}, 0)`);
         } else {
-          grad.addColorStop(0, `rgba(52, 211, 153, ${alpha})`);
-          grad.addColorStop(0.5, `rgba(52, 211, 153, ${alpha * 0.4})`);
-          grad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+          grad.addColorStop(0, `rgba(${primaryRgb}, ${alpha})`);
+          grad.addColorStop(0.5, `rgba(${primaryRgb}, ${alpha * 0.4})`);
+          grad.addColorStop(1, `rgba(${primaryRgb}, 0)`);
         }
 
         ctx.fillStyle = grad;
@@ -211,7 +224,7 @@ export function CursorAuroraCanvas() {
         ctx.fill();
       }
 
-      // 2. Smooth connected liquid metaball/ribbon stroke along cursor path
+      // 2. Smooth connected liquid ribbon stroke along cursor/touch path
       if (nodes.length >= 2) {
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
@@ -229,25 +242,23 @@ export function CursorAuroraCanvas() {
           const strength = Math.max(0, lifeRatio * (0.25 + headTaper * 0.75));
           const strokeWidth = Math.max(2, curr.width * strength);
 
-          // Outer mint-emerald liquid mercury ribbon (#34d399)
           ctx.beginPath();
           ctx.moveTo(prev.x, prev.y);
           ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
           ctx.lineWidth = strokeWidth;
-          ctx.strokeStyle = `rgba(52, 211, 153, ${0.72 * strength})`;
+          ctx.strokeStyle = `rgba(${primaryRgb}, ${(isDark ? 0.72 : 0.4) * strength})`;
           ctx.stroke();
 
-          // Inner crisp white-green core filament (#a7f3d0)
           ctx.beginPath();
           ctx.moveTo(prev.x, prev.y);
           ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
           ctx.lineWidth = Math.max(1.5, strokeWidth * 0.46);
-          ctx.strokeStyle = `rgba(167, 243, 208, ${0.9 * strength})`;
+          ctx.strokeStyle = `rgba(${highlightRgb}, ${(isDark ? 0.9 : 0.52) * strength})`;
           ctx.stroke();
         }
       }
 
-      // 3. Smooth leading liquid mercury droplet at cursor/finger tip
+      // 3. Smooth leading liquid droplet at cursor/finger tip
       if (hasMoved) {
         if (!isTouchActive && tipOpacity > 0.01) {
           tipOpacity *= 0.94;
@@ -262,9 +273,15 @@ export function CursorAuroraCanvas() {
             smoothY,
             tipRadius
           );
-          tipGrad.addColorStop(0, `rgba(167, 243, 208, ${0.92 * tipOpacity})`);
-          tipGrad.addColorStop(0.42, `rgba(52, 211, 153, ${0.65 * tipOpacity})`);
-          tipGrad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+          tipGrad.addColorStop(
+            0,
+            `rgba(${highlightRgb}, ${(isDark ? 0.92 : 0.5) * tipOpacity})`
+          );
+          tipGrad.addColorStop(
+            0.42,
+            `rgba(${primaryRgb}, ${(isDark ? 0.65 : 0.35) * tipOpacity})`
+          );
+          tipGrad.addColorStop(1, `rgba(${primaryRgb}, 0)`);
           ctx.fillStyle = tipGrad;
           ctx.beginPath();
           ctx.arc(smoothX, smoothY, tipRadius, 0, Math.PI * 2);
@@ -286,13 +303,17 @@ export function CursorAuroraCanvas() {
       window.removeEventListener('touchend', handleTouchEnd);
       window.removeEventListener('touchcancel', handleTouchEnd);
     };
-  }, []);
+  }, [enabled, theme]);
+
+  if (!enabled) return null;
 
   return (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="fixed inset-0 w-screen h-screen pointer-events-none z-50 mix-blend-difference no-print"
+      className={`fixed inset-0 w-screen h-screen pointer-events-none z-50 no-print ${
+        theme === 'dark' ? 'mix-blend-difference' : 'mix-blend-multiply'
+      }`}
     />
   );
 }

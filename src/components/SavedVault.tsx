@@ -70,11 +70,11 @@ export function SavedVault({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-enter">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-50">Saved Vault</h2>
-          <p className="text-sm text-slate-300 mt-1">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">Saved Vault</h2>
+          <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
             Your bookmarked posts, customer review replies, outreach scripts, SOPs, and prompts stored locally.
           </p>
         </div>
@@ -84,7 +84,7 @@ export function SavedVault({
             <button
               type="button"
               onClick={handleExportMarkdown}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               Export Markdown ({filteredItems.length})
@@ -92,7 +92,7 @@ export function SavedVault({
             <button
               type="button"
               onClick={onClearAll}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-300 hover:text-red-300 bg-slate-900/70 border border-slate-700 hover:border-red-400/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-300 bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 hover:border-red-400/50 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
             >
               Clear Vault
             </button>
@@ -102,7 +102,7 @@ export function SavedVault({
 
       {items.length > 0 && (
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-1 p-1 bg-[#040b18]/80 border border-slate-800 rounded-lg overflow-x-auto">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#040b18]/80 border border-slate-200 dark:border-slate-800 rounded-lg overflow-x-auto">
             {CATEGORIES.map((category) => {
               const active = selectedCategory === category;
               return (
@@ -110,10 +110,10 @@ export function SavedVault({
                   key={category}
                   type="button"
                   onClick={() => setSelectedCategory(category)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
                     active
                       ? 'bg-emerald-500 text-slate-950 font-semibold'
-                      : 'text-slate-300 hover:text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {category}
@@ -129,7 +129,7 @@ export function SavedVault({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search saved items..."
-              className="w-full pl-9 pr-3 py-2 text-sm bg-[#040b18]/80 border border-slate-700/80 rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 focus:border-emerald-400"
+              className="w-full pl-9 pr-3 py-2 text-sm bg-white dark:bg-[#040b18]/80 border border-slate-300 dark:border-slate-700/80 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all duration-200 ease-out"
             />
           </div>
         </div>
@@ -137,24 +137,26 @@ export function SavedVault({
 
       {items.length === 0 ? (
         <div className="glass-card rounded-xl p-10 text-center max-w-2xl mx-auto">
-          <div className="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center mx-auto mb-4">
+          <div className="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-4">
             <Bookmark className="w-5 h-5" />
           </div>
-          <h3 className="text-base font-semibold text-slate-50">Your Saved Vault is empty</h3>
-          <p className="text-sm text-slate-300 mt-1.5 max-w-md mx-auto">
-            Generate content in any of the six tools and click Save on your favorite hooks, review replies, SOPs, or prompts to store them here.
+          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50">
+            Your Saved Vault is empty
+          </h3>
+          <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5 max-w-md mx-auto">
+            Generate content in any of the AI tools and click Save on your favorite hooks, review replies, SOPs, or prompts to store them here.
           </p>
           <button
             type="button"
             onClick={() => onNavigateTool('social')}
-            className="mt-5 inline-flex items-center px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="mt-5 inline-flex items-center px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
           >
             Open Video-to-Viral Reels Engine
           </button>
         </div>
       ) : filteredItems.length === 0 ? (
         <div className="glass-card rounded-xl p-8 text-center">
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
             No saved items match your current filter. Try clearing the search box or choosing All.
           </p>
         </div>
@@ -165,13 +167,15 @@ export function SavedVault({
             return (
               <article
                 key={item.id}
-                className="glass-card rounded-xl p-5 flex flex-col justify-between gap-4"
+                className="glass-card rounded-xl p-5 flex flex-col justify-between gap-4 animate-enter"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <div className="flex items-center gap-2 text-xs text-slate-400">
-                        <span className="font-medium text-emerald-400">{item.category}</span>
+                      <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                          {item.category}
+                        </span>
                         <span aria-hidden="true">·</span>
                         <span>{item.businessName}</span>
                         <span aria-hidden="true">·</span>
@@ -179,29 +183,31 @@ export function SavedVault({
                           {new Date(item.createdAt).toLocaleDateString()}
                         </span>
                       </div>
-                      <h3 className="text-base font-semibold text-slate-50 mt-1">
+                      <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50 mt-1">
                         {item.title}
                       </h3>
                       {item.subtitle && (
-                        <p className="text-xs text-slate-400 mt-0.5">{item.subtitle}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          {item.subtitle}
+                        </p>
                       )}
                     </div>
                   </div>
 
-                  <pre className="mt-3 text-sm text-slate-200 whitespace-pre-wrap font-sans leading-relaxed max-h-60 overflow-y-auto border-t border-slate-800/80 pt-3">
+                  <pre className="mt-3 text-sm text-slate-700 dark:text-slate-200 whitespace-pre-wrap font-sans leading-relaxed max-h-60 overflow-y-auto border-t border-slate-200 dark:border-slate-800/80 pt-3">
                     {item.content}
                   </pre>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800/80">
                   <button
                     type="button"
                     onClick={() => handleCopy(item)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {isCopied ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                         Copied
                       </>
                     ) : (
@@ -216,7 +222,7 @@ export function SavedVault({
                     type="button"
                     onClick={() => onDelete(item.id)}
                     aria-label={`Delete ${item.title}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-red-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-300 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Delete

@@ -1,4 +1,4 @@
-import type { BusinessProfile } from '../types';
+import type { BusinessProfile, RefineMode } from '../types';
 
 export type ApiToolName =
   | 'social'
@@ -7,7 +7,8 @@ export type ApiToolName =
   | 'followup'
   | 'ads'
   | 'sop'
-  | 'prompt';
+  | 'prompt'
+  | 'flyer_copy';
 
 export async function generateToolOutput<T>(
   tool: ApiToolName,
@@ -27,6 +28,30 @@ export async function generateToolOutput<T>(
 
   if (!response.ok || !data.result) {
     throw new Error(data.error || 'Unable to generate content. Please try again.');
+  }
+
+  return data.result;
+}
+
+export async function refineToolOutput<T>(
+  tool: ApiToolName,
+  profile: BusinessProfile,
+  currentResult: T,
+  refineMode: RefineMode
+): Promise<T> {
+  const response = await fetch('/api/refine', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tool, profile, currentResult, refineMode }),
+  });
+
+  const data = (await response.json().catch(() => ({}))) as {
+    result?: T;
+    error?: string;
+  };
+
+  if (!response.ok || !data.result) {
+    throw new Error(data.error || 'Unable to refine output. Please try again.');
   }
 
   return data.result;

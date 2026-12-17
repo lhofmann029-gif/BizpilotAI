@@ -1,5 +1,14 @@
 export type BrandTone = 'Friendly' | 'Professional' | 'Bold' | 'Witty';
 
+export type ThemeMode = 'dark' | 'light';
+
+export interface AppSettings {
+  theme: ThemeMode;
+  cursorContrailEnabled: boolean;
+}
+
+export type RefineMode = 'shorter' | 'persuasive' | 'luxury' | 'spanish';
+
 export type ToolId =
   | 'social'
   | 'review'
@@ -7,6 +16,8 @@ export type ToolId =
   | 'ads'
   | 'sop'
   | 'prompt'
+  | 'studio'
+  | 'invoice'
   | 'vault';
 
 export interface BusinessProfile {
@@ -15,6 +26,11 @@ export interface BusinessProfile {
   location: string;
   servicesAndPricing: string;
   brandTone: BrandTone;
+}
+
+export interface MultiBrandState {
+  profiles: BusinessProfile[];
+  activeIndex: number;
 }
 
 export type VaultCategory =
@@ -150,3 +166,13 @@ export interface PromptArchitectResult {
   masterPrompt: string;
   usageTips: string[];
 }
+
+// Tool 7: Promo Flyer & Social Graphic Studio AI Copy
+export interface FlyerCopyResult {
+  badgeText: string;
+  headline: string;
+  subheadline: string;
+  bullets: string[];
+  ctaText: string;
+}
+

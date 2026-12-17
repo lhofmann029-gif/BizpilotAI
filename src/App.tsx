@@ -1,5 +1,5 @@
 // ============================================================================
-// BIZPILOT AI — STRIPE BILLING & PRO UNLOCK CONFIGURATION
+// BIZPILOT AI — STRIPE BILLING & BIZPILOT PLUS UNLOCK CONFIGURATION
 // Live Stripe Payment Link URL (configured to redirect back with ?paid=true).
 // ============================================================================
 export const STRIPE_PAYMENT_LINK = 'https://buy.stripe.com/eVqbJ0dvM2DJd176LlfUQ00';
@@ -7,24 +7,38 @@ export const PRO_ACCESS_CODE = '4261';
 
 import { useEffect, useState } from 'react';
 import {
+  AlertCircle,
+  ArrowDown,
   Bookmark,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
   Compass,
+  FileText,
+  Image as ImageIcon,
   Lock,
   Megaphone,
   Menu,
   MessageSquareQuote,
   Send,
+  Settings,
+  Sparkles,
   Terminal,
   X,
 } from 'lucide-react';
-import type { BusinessProfile, SavedVaultItem, ToolId, VaultCategory } from './types';
-import { DEFAULT_PROFILE } from './presets';
+import type {
+  AppSettings,
+  BusinessProfile,
+  MultiBrandState,
+  SavedVaultItem,
+  ToolId,
+  VaultCategory,
+} from './types';
+import { EMPTY_PROFILE } from './presets';
 import { CursorAuroraCanvas } from './components/CursorAuroraCanvas';
 import { BusinessProfileBar } from './components/BusinessProfileBar';
 import { SavedVault } from './components/SavedVault';
+import { SettingsModal } from './components/SettingsModal';
 import { StripeModal } from './components/StripeModal';
 import { SocialEngineTool } from './components/tools/SocialEngineTool';
 import { ReviewResponderTool } from './components/tools/ReviewResponderTool';
@@ -32,9 +46,13 @@ import { LeadFollowUpTool } from './components/tools/LeadFollowUpTool';
 import { AdOfferTool } from './components/tools/AdOfferTool';
 import { StaffSopTool } from './components/tools/StaffSopTool';
 import { PromptArchitectTool } from './components/tools/PromptArchitectTool';
+import { PromoStudioTool } from './components/tools/PromoStudioTool';
+import { InvoiceGeneratorTool } from './components/tools/InvoiceGeneratorTool';
 
 const STORAGE_KEYS = {
-  profile: 'bizpilot_universal_setup_v1',
+  profileLegacy: 'bizpilot_universal_setup_v1',
+  multiBrands: 'bizpilot_brands_v2',
+  settings: 'bizpilot_settings_v1',
   vault: 'bizpilot_saved_vault_v1',
   creditsRemaining: 'creditsRemaining',
   creditResetMonth: 'creditResetMonth',
@@ -42,6 +60,11 @@ const STORAGE_KEYS = {
 } as const;
 
 const MONTHLY_FREE_CREDITS = 5;
+
+const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'dark',
+  cursorContrailEnabled: true,
+};
 
 function getCurrentYearMonth(): string {
   const now = new Date();
@@ -55,6 +78,7 @@ interface NavToolItem {
   label: string;
   shortLabel: string;
   description: string;
+  plusOnly?: boolean;
   icon: typeof CalendarDays;
 }
 
@@ -101,6 +125,22 @@ const TOOL_NAV_ITEMS: NavToolItem[] = [
     description: 'Claude, ChatGPT & Gemini prompts',
     icon: Terminal,
   },
+  {
+    id: 'studio',
+    label: 'Promo Graphic Studio',
+    shortLabel: 'Graphic Studio',
+    description: '1-click PNG flyers & social ads',
+    plusOnly: true,
+    icon: ImageIcon,
+  },
+  {
+    id: 'invoice',
+    label: 'Quote & Invoice Generator',
+    shortLabel: 'Quotes & Invoices',
+    description: 'Printable PDF quotes & invoices',
+    plusOnly: true,
+    icon: FileText,
+  },
 ];
 
 function loadJsonFromStorage<T>(key: string, fallback: T): T {
@@ -111,6 +151,45 @@ function loadJsonFromStorage<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function createEmptyBrandSlots(): MultiBrandState {
+  return {
+    profiles: [{ ...EMPTY_PROFILE }, { ...EMPTY_PROFILE }, { ...EMPTY_PROFILE }],
+    activeIndex: 0,
+  };
+}
+
+function loadInitialMultiBrands(): MultiBrandState {
+  try {
+    const rawMulti = localStorage.getItem(STORAGE_KEYS.multiBrands);
+    if (rawMulti) {
+      const parsed = JSON.parse(rawMulti) as MultiBrandState;
+      if (Array.isArray(parsed.profiles) && parsed.profiles.length >= 3) {
+        return {
+          profiles: parsed.profiles.slice(0, 3),
+          activeIndex: Math.min(2, Math.max(0, parsed.activeIndex || 0)),
+        };
+      }
+    }
+    return createEmptyBrandSlots();
+  } catch {
+    return createEmptyBrandSlots();
+  }
+}
+
+function loadInitialSettings(): AppSettings {
+  const loaded = loadJsonFromStorage<Partial<AppSettings>>(
+    STORAGE_KEYS.settings,
+    DEFAULT_SETTINGS
+  );
+  return {
+    theme: loaded.theme === 'light' ? 'light' : 'dark',
+    cursorContrailEnabled:
+      typeof loaded.cursorContrailEnabled === 'boolean'
+        ? loaded.cursorContrailEnabled
+        : true,
+  };
 }
 
 function loadAndSyncMonthlyCredits(): number {
@@ -139,18 +218,40 @@ function loadAndSyncMonthlyCredits(): number {
 export default function App() {
   const [activeTool, setActiveTool] = useState<ToolId>('social');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const [settings, setSettings] = useState<AppSettings>(() => loadInitialSettings());
+
+  // Apply Midnight Dark Mode vs Crisp Bright Mode on <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    if (settings.theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    root.dataset.theme = settings.theme;
+  }, [settings.theme]);
 
   const [isFirstVisitSetup] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(STORAGE_KEYS.profile) === null;
+      return localStorage.getItem(STORAGE_KEYS.multiBrands) === null;
     } catch {
       return true;
     }
   });
 
-  const [profile, setProfile] = useState<BusinessProfile>(() =>
-    loadJsonFromStorage<BusinessProfile>(STORAGE_KEYS.profile, DEFAULT_PROFILE)
+  const [setupOpenSignal, setSetupOpenSignal] = useState(0);
+
+  const [brandState, setBrandState] = useState<MultiBrandState>(() =>
+    loadInitialMultiBrands()
   );
+
+  const activeProfile = brandState.profiles[brandState.activeIndex] ?? brandState.profiles[0];
+  const isSetupIncomplete =
+    !activeProfile.businessName.trim() ||
+    !activeProfile.industry.trim() ||
+    !activeProfile.location.trim();
 
   const [vaultItems, setVaultItems] = useState<SavedVaultItem[]>(() =>
     loadJsonFromStorage<SavedVaultItem[]>(STORAGE_KEYS.vault, [])
@@ -175,7 +276,8 @@ export default function App() {
 
   const [checkoutModal, setCheckoutModal] = useState<{
     open: boolean;
-    reason: 'credits_exhausted' | 'upgrade';
+    reason: 'credits_exhausted' | 'plus_feature' | 'upgrade';
+    featureLabel?: string;
   }>({ open: false, reason: 'upgrade' });
 
   const [unlockBannerVisible, setUnlockBannerVisible] = useState(false);
@@ -194,9 +296,33 @@ export default function App() {
     }
   }, []);
 
-  const handleProfileChange = (updated: BusinessProfile) => {
-    setProfile(updated);
-    localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(updated));
+  const handleUpdateSettings = (next: AppSettings) => {
+    setSettings(next);
+    localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(next));
+  };
+
+  const handleSelectBrand = (index: number) => {
+    const next: MultiBrandState = {
+      ...brandState,
+      activeIndex: index,
+    };
+    setBrandState(next);
+    localStorage.setItem(STORAGE_KEYS.multiBrands, JSON.stringify(next));
+  };
+
+  const handleUpdateActiveProfile = (updated: BusinessProfile) => {
+    const nextProfiles = brandState.profiles.map((p, idx) =>
+      idx === brandState.activeIndex ? updated : p
+    );
+    const next: MultiBrandState = {
+      ...brandState,
+      profiles: nextProfiles,
+    };
+    setBrandState(next);
+    localStorage.setItem(STORAGE_KEYS.multiBrands, JSON.stringify(next));
+    if (brandState.activeIndex === 0) {
+      localStorage.setItem(STORAGE_KEYS.profileLegacy, JSON.stringify(updated));
+    }
   };
 
   const handleSaveToVault = (item: {
@@ -212,7 +338,7 @@ export default function App() {
       subtitle: item.subtitle,
       content: item.content,
       createdAt: new Date().toISOString(),
-      businessName: profile.businessName || 'My Business',
+      businessName: activeProfile.businessName || 'My Business',
     };
     const next = [newItem, ...vaultItems];
     setVaultItems(next);
@@ -263,6 +389,14 @@ export default function App() {
     setUnlockBannerVisible(true);
   };
 
+  const openPlusUpgradeModal = (featureLabel?: string) => {
+    setCheckoutModal({
+      open: true,
+      reason: featureLabel ? 'plus_feature' : 'upgrade',
+      featureLabel,
+    });
+  };
+
   const selectTool = (toolId: ToolId) => {
     setActiveTool(toolId);
     setMobileMenuOpen(false);
@@ -273,20 +407,26 @@ export default function App() {
       ? { label: 'Saved Vault', description: 'Bookmarked outputs & exports' }
       : TOOL_NAV_ITEMS.find((t) => t.id === activeTool) ?? TOOL_NAV_ITEMS[0];
 
+  const coreTools = TOOL_NAV_ITEMS.filter((t) => !t.plusOnly);
+  const plusTools = TOOL_NAV_ITEMS.filter((t) => t.plusOnly);
+
   return (
-    <div className="relative min-h-screen text-slate-50">
-      {/* Interactive Emerald-Green Aurora Cursor Trail Behind Workspace */}
-      <CursorAuroraCanvas />
+    <div className="relative min-h-screen text-slate-900 dark:text-slate-50 transition-colors duration-200 ease-out">
+      {/* Interactive Liquid Cursor Contrail (adapts to Dark/Bright theme & toggleable in Settings) */}
+      <CursorAuroraCanvas
+        enabled={settings.cursorContrailEnabled}
+        theme={settings.theme}
+      />
 
       <div className="relative z-10 min-h-screen flex flex-col">
-        {/* Top Bar */}
-        <header className="sticky top-0 z-30 bg-[#040b18]/75 backdrop-blur-md border-b border-emerald-500/15 px-4 lg:px-6 h-16 flex items-center justify-between gap-4 no-print">
+        {/* Top Navigation Bar */}
+        <header className="sticky top-0 z-30 bg-white/80 dark:bg-[#040b18]/75 backdrop-blur-md border-b border-slate-200 dark:border-emerald-500/15 px-4 lg:px-6 h-16 flex items-center justify-between gap-4 transition-colors duration-200 ease-out no-print">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label="Toggle workspace navigation"
-              className="lg:hidden p-2 -ml-1 text-slate-200 hover:bg-slate-800/70 rounded-lg cursor-pointer"
+              className="lg:hidden p-2 -ml-1 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 rounded-lg transition-all duration-200 ease-out cursor-pointer"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -299,25 +439,25 @@ export default function App() {
               }}
               className="flex items-center gap-2.5 whitespace-nowrap shrink-0"
             >
-              <span className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-emerald-400 flex items-center justify-center">
+              <span className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                 <Compass className="w-4 h-4" />
               </span>
-              <span className="font-display text-lg font-bold tracking-tight text-slate-50">
+              <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50">
                 BizPilot AI
               </span>
             </a>
           </div>
 
-          <nav className="hidden xl:flex items-center gap-5 text-sm font-medium text-slate-300">
+          <nav className="hidden xl:flex items-center gap-5 text-sm font-medium text-slate-600 dark:text-slate-300">
             {TOOL_NAV_ITEMS.slice(0, 4).map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => selectTool(item.id)}
-                className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`whitespace-nowrap shrink-0 transition-all duration-200 ease-out cursor-pointer ${
                   activeTool === item.id
-                    ? 'text-emerald-300 underline underline-offset-8 decoration-emerald-400 decoration-2'
-                    : 'hover:text-white'
+                    ? 'text-emerald-700 dark:text-emerald-300 underline underline-offset-8 decoration-emerald-500 dark:decoration-emerald-400 decoration-2 font-semibold'
+                    : 'hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
                 {item.shortLabel}
@@ -325,59 +465,84 @@ export default function App() {
             ))}
             <button
               type="button"
+              onClick={() => selectTool('studio')}
+              className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all duration-200 ease-out cursor-pointer ${
+                activeTool === 'studio'
+                  ? 'text-emerald-700 dark:text-emerald-300 underline underline-offset-8 decoration-emerald-500 dark:decoration-emerald-400 decoration-2 font-semibold'
+                  : 'hover:text-slate-950 dark:hover:text-white'
+              }`}
+            >
+              <span>Graphic Studio</span>
+              {!isPro && <Lock className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />}
+            </button>
+            <button
+              type="button"
               onClick={() => selectTool('vault')}
-              className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer tabular-nums ${
+              className={`whitespace-nowrap shrink-0 transition-all duration-200 ease-out cursor-pointer tabular-nums ${
                 activeTool === 'vault'
-                  ? 'text-emerald-300 underline underline-offset-8 decoration-emerald-400 decoration-2'
-                  : 'hover:text-white'
+                  ? 'text-emerald-700 dark:text-emerald-300 underline underline-offset-8 decoration-emerald-500 dark:decoration-emerald-400 decoration-2 font-semibold'
+                  : 'hover:text-slate-950 dark:hover:text-white'
               }`}
             >
               Saved Vault ({vaultItems.length})
             </button>
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             {isPro ? (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/35 text-xs font-semibold text-emerald-300 whitespace-nowrap shrink-0">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                <span>Pro Plan Active (Unlimited Credits)</span>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span className="hidden sm:inline">BizPilot Plus Active (Unlimited)</span>
+                <span className="sm:hidden">Plus Active</span>
               </div>
             ) : (
               <>
-                <span className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-900/80 border border-slate-700/70 text-xs font-medium text-slate-200 whitespace-nowrap shrink-0 tabular-nums">
+                <span className="hidden md:inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/70 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 tabular-nums">
                   Free Plan: {creditsRemaining} / {MONTHLY_FREE_CREDITS} Monthly Credits Left
                 </span>
                 <a
                   href={STRIPE_PAYMENT_LINK}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0"
                 >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Upgrade to Unlimited ($10/mo)</span>
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Upgrade to BizPilot Plus — $10/month</span>
+                  <span className="sm:hidden">Plus ($10/mo)</span>
                 </a>
                 <button
                   type="button"
-                  onClick={() => setCheckoutModal({ open: true, reason: 'upgrade' })}
-                  className="hidden md:inline-block text-xs text-slate-300 hover:text-emerald-300 underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
+                  onClick={() => openPlusUpgradeModal()}
+                  className="hidden lg:inline-block text-xs text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Access Code
                 </button>
               </>
             )}
+
+            {/* Settings Gear Button */}
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Open workspace settings"
+              title="Settings (Theme & Cursor Contrail)"
+              className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900/80 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/70 transition-all duration-200 ease-out cursor-pointer"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
           </div>
         </header>
 
         <div className="flex-1 flex max-w-[1440px] w-full mx-auto">
           {/* Desktop Sidebar Navigation */}
-          <aside className="hidden lg:flex lg:flex-col lg:w-64 xl:w-72 shrink-0 border-r border-emerald-500/15 bg-[#061124]/65 backdrop-blur-md px-4 py-6 justify-between no-print">
+          <aside className="hidden lg:flex lg:flex-col lg:w-64 xl:w-72 shrink-0 border-r border-slate-200 dark:border-emerald-500/15 bg-white/60 dark:bg-[#061124]/65 backdrop-blur-md px-4 py-6 justify-between transition-colors duration-200 ease-out no-print">
             <div className="space-y-6">
               <div>
-                <p className="px-3 text-xs font-semibold text-emerald-400/80 mb-2">
-                  AI Business Tools
+                <p className="px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-400/85 mb-2">
+                  Core AI Tools
                 </p>
                 <nav aria-label="Primary tools" className="space-y-1">
-                  {TOOL_NAV_ITEMS.map((item) => {
+                  {coreTools.map((item) => {
                     const Icon = item.icon;
                     const active = activeTool === item.id;
                     return (
@@ -385,22 +550,26 @@ export default function App() {
                         key={item.id}
                         type="button"
                         onClick={() => selectTool(item.id)}
-                        className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer ${
+                        className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-lg text-left transition-all duration-200 ease-out cursor-pointer ${
                           active
-                            ? 'bg-emerald-500/15 text-white border border-emerald-400/35'
-                            : 'text-slate-300 hover:bg-slate-800/60 hover:text-white border border-transparent'
+                            ? 'bg-emerald-500/15 text-slate-950 dark:text-white border border-emerald-500/40'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-950 dark:hover:text-white border border-transparent'
                         }`}
                       >
                         <Icon
                           className={`w-4 h-4 mt-0.5 shrink-0 ${
-                            active ? 'text-emerald-400' : 'text-slate-400'
+                            active
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-slate-400'
                           }`}
                         />
                         <div className="min-w-0">
                           <div className="text-sm font-semibold truncate">{item.label}</div>
                           <div
                             className={`text-xs truncate ${
-                              active ? 'text-emerald-200/80' : 'text-slate-400'
+                              active
+                                ? 'text-emerald-800 dark:text-emerald-200/80'
+                                : 'text-slate-500 dark:text-slate-400'
                             }`}
                           >
                             {item.description}
@@ -412,28 +581,84 @@ export default function App() {
                 </nav>
               </div>
 
-              <div className="pt-4 border-t border-slate-800/80">
-                <p className="px-3 text-xs font-semibold text-emerald-400/80 mb-2">Library</p>
+              <div className="pt-4 border-t border-slate-200 dark:border-slate-800/80">
+                <p className="px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-400/85 mb-2 flex items-center justify-between">
+                  <span>BizPilot Plus Studio</span>
+                  {!isPro && <Lock className="w-3 h-3" />}
+                </p>
+                <nav aria-label="Plus exclusive tools" className="space-y-1">
+                  {plusTools.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeTool === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => selectTool(item.id)}
+                        className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-lg text-left transition-all duration-200 ease-out cursor-pointer ${
+                          active
+                            ? 'bg-emerald-500/15 text-slate-950 dark:text-white border border-emerald-500/40'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-950 dark:hover:text-white border border-transparent'
+                        }`}
+                      >
+                        <Icon
+                          className={`w-4 h-4 mt-0.5 shrink-0 ${
+                            active
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-slate-400'
+                          }`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-semibold truncate">{item.label}</span>
+                            {!isPro && (
+                              <Lock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            )}
+                          </div>
+                          <div
+                            className={`text-xs truncate ${
+                              active
+                                ? 'text-emerald-800 dark:text-emerald-200/80'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {item.description}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+
+              <div className="pt-4 border-t border-slate-200 dark:border-slate-800/80">
+                <p className="px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-400/85 mb-2">
+                  Library
+                </p>
                 <button
                   type="button"
                   onClick={() => selectTool('vault')}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left transition-all duration-200 ease-out cursor-pointer ${
                     activeTool === 'vault'
-                      ? 'bg-emerald-500/15 text-white border border-emerald-400/35'
-                      : 'text-slate-300 hover:bg-slate-800/60 hover:text-white border border-transparent'
+                      ? 'bg-emerald-500/15 text-slate-950 dark:text-white border border-emerald-500/40'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-950 dark:hover:text-white border border-transparent'
                   }`}
                 >
                   <span className="flex items-center gap-3 text-sm font-semibold">
                     <Bookmark
                       className={`w-4 h-4 ${
-                        activeTool === 'vault' ? 'text-emerald-400' : 'text-slate-400'
+                        activeTool === 'vault'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-slate-400'
                       }`}
                     />
                     <span>Saved Vault</span>
                   </span>
                   <span
                     className={`text-xs font-mono tabular-nums ${
-                      activeTool === 'vault' ? 'text-emerald-300' : 'text-slate-400'
+                      activeTool === 'vault'
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
                     {vaultItems.length}
@@ -442,47 +667,49 @@ export default function App() {
               </div>
             </div>
 
-            <div className="pt-6 border-t border-slate-800/80 px-3 space-y-3">
+            <div className="pt-6 border-t border-slate-200 dark:border-slate-800/80 px-3 space-y-3">
               {isPro ? (
                 <div className="space-y-1">
-                  <div className="text-xs font-semibold text-emerald-400">
-                    Pro Plan Active
+                  <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    BizPilot Plus Active
                   </div>
-                  <p className="text-xs text-slate-400">
-                    Unlimited monthly credits across all 6 tools and Saved Vault.
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Unlimited AI credits, Promo Graphic Studio, Invoice Generator, 3 Brand Profiles &amp; 1-Click Refine unlocked.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-200">Monthly Credits</span>
-                    <span className="font-mono font-semibold text-emerald-300 tabular-nums">
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      Monthly Credits
+                    </span>
+                    <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
                       {creditsRemaining} / {MONTHLY_FREE_CREDITS} left
                     </span>
                   </div>
-                  <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-emerald-400 transition-all"
+                      className="h-full bg-emerald-500 dark:bg-emerald-400 transition-all duration-300 ease-out"
                       style={{
                         width: `${Math.min(100, (creditsRemaining / MONTHLY_FREE_CREDITS) * 100)}%`,
                       }}
                     />
                   </div>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    All 6 tools & Saved Vault open to try. Resets to 5 credits every month.
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Core tools get 5 credits/mo. Unlock unlimited + Studio &amp; Invoices with Plus.
                   </p>
                   <a
                     href={STRIPE_PAYMENT_LINK}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="block w-full text-center py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-colors"
+                    className="block w-full text-center py-2 px-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out"
                   >
-                    Upgrade to Unlimited ($10/mo)
+                    Upgrade to BizPilot Plus — $10/month
                   </a>
                   <button
                     type="button"
-                    onClick={() => setCheckoutModal({ open: true, reason: 'upgrade' })}
-                    className="w-full text-center text-xs text-slate-400 hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
+                    onClick={() => openPlusUpgradeModal()}
+                    className="w-full text-center text-xs text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
                   >
                     Already subscribed? Enter Access Code
                   </button>
@@ -493,19 +720,21 @@ export default function App() {
 
           {/* Mobile Drawer Navigation */}
           {mobileMenuOpen && (
-            <div className="fixed inset-0 z-40 lg:hidden flex no-print">
+            <div className="fixed inset-0 z-40 lg:hidden flex no-print animate-enter">
               <div
-                className="fixed inset-0 bg-[#040b18]/75 backdrop-blur-xs"
+                className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
                 onClick={() => setMobileMenuOpen(false)}
               />
-              <div className="relative w-72 max-w-[85vw] bg-[#061124]/95 backdrop-blur-md h-full border-r border-emerald-500/20 p-4 flex flex-col justify-between overflow-y-auto">
+              <div className="relative w-72 max-w-[85vw] bg-white/95 dark:bg-[#061124]/95 backdrop-blur-md h-full border-r border-slate-200 dark:border-emerald-500/20 p-4 flex flex-col justify-between overflow-y-auto">
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between px-2 pb-3 border-b border-slate-800">
-                    <span className="font-display font-bold text-slate-50">BizPilot AI</span>
+                  <div className="flex items-center justify-between px-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+                    <span className="font-display font-bold text-slate-900 dark:text-slate-50">
+                      BizPilot AI
+                    </span>
                     <button
                       type="button"
                       onClick={() => setMobileMenuOpen(false)}
-                      className="p-1 text-slate-400 hover:text-white"
+                      className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -520,18 +749,25 @@ export default function App() {
                           key={item.id}
                           type="button"
                           onClick={() => selectTool(item.id)}
-                          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-sm font-semibold transition-colors ${
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-left text-sm font-semibold transition-all duration-200 ease-out ${
                             active
-                              ? 'bg-emerald-500/15 text-white border border-emerald-400/35'
-                              : 'text-slate-300 hover:bg-slate-800/70'
+                              ? 'bg-emerald-500/15 text-slate-950 dark:text-white border border-emerald-500/40'
+                              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
                           }`}
                         >
-                          <Icon
-                            className={`w-4 h-4 shrink-0 ${
-                              active ? 'text-emerald-400' : 'text-slate-400'
-                            }`}
-                          />
-                          <span className="truncate">{item.label}</span>
+                          <span className="flex items-center gap-3 min-w-0">
+                            <Icon
+                              className={`w-4 h-4 shrink-0 ${
+                                active
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-slate-400'
+                              }`}
+                            />
+                            <span className="truncate">{item.label}</span>
+                          </span>
+                          {item.plusOnly && !isPro && (
+                            <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          )}
                         </button>
                       );
                     })}
@@ -539,16 +775,18 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => selectTool('vault')}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left text-sm font-semibold transition-colors ${
+                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left text-sm font-semibold transition-all duration-200 ease-out ${
                         activeTool === 'vault'
-                          ? 'bg-emerald-500/15 text-white border border-emerald-400/35'
-                          : 'text-slate-300 hover:bg-slate-800/70'
+                          ? 'bg-emerald-500/15 text-slate-950 dark:text-white border border-emerald-500/40'
+                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
                       }`}
                     >
                       <span className="flex items-center gap-3">
                         <Bookmark
                           className={`w-4 h-4 ${
-                            activeTool === 'vault' ? 'text-emerald-400' : 'text-slate-400'
+                            activeTool === 'vault'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-slate-400'
                           }`}
                         />
                         <span>Saved Vault</span>
@@ -559,10 +797,10 @@ export default function App() {
                 </div>
 
                 {!isPro && (
-                  <div className="pt-4 border-t border-slate-800 space-y-2.5">
-                    <div className="text-xs text-slate-300 tabular-nums">
+                  <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+                    <div className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
                       Free Plan:{' '}
-                      <strong className="text-emerald-300">
+                      <strong className="text-emerald-700 dark:text-emerald-300">
                         {creditsRemaining} / {MONTHLY_FREE_CREDITS}
                       </strong>{' '}
                       Monthly Credits Left
@@ -571,17 +809,17 @@ export default function App() {
                       href={STRIPE_PAYMENT_LINK}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="block w-full text-center py-2.5 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg"
+                      className="block w-full text-center py-2.5 px-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg"
                     >
-                      Upgrade to Unlimited ($10/mo)
+                      Upgrade to BizPilot Plus — $10/month
                     </a>
                     <button
                       type="button"
                       onClick={() => {
                         setMobileMenuOpen(false);
-                        setCheckoutModal({ open: true, reason: 'upgrade' });
+                        openPlusUpgradeModal();
                       }}
-                      className="w-full text-center text-xs text-slate-400 hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
+                      className="w-full text-center text-xs text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
                     >
                       Already subscribed? Enter Access Code
                     </button>
@@ -593,41 +831,44 @@ export default function App() {
 
           {/* Main Workspace Content */}
           <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-            {/* Pro Unlocked Confirmation Banner */}
+            {/* BizPilot Plus Unlocked Confirmation Banner */}
             {unlockBannerVisible && (
-              <div className="glass-card rounded-xl px-5 py-3.5 flex items-center justify-between gap-4 border-emerald-400/40 no-print">
-                <div className="flex items-center gap-2.5 text-sm text-emerald-200">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div className="glass-card rounded-xl px-5 py-3.5 flex items-center justify-between gap-4 border-emerald-500/40 animate-enter no-print">
+                <div className="flex items-center gap-2.5 text-sm text-emerald-800 dark:text-emerald-200">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>
-                    <strong className="text-white">BizPilot AI Pro is unlocked.</strong> You now have unlimited monthly credits across all six tools.
+                    <strong className="text-slate-950 dark:text-white">
+                      BizPilot Plus is active!
+                    </strong>{' '}
+                    Unlimited credits, Promo Graphic Studio, Invoice Generator, 3 Brand Profiles &amp; 1-Click Refine are now unlocked.
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setUnlockBannerVisible(false)}
-                  className="text-xs font-medium text-emerald-300 hover:underline cursor-pointer shrink-0"
+                  className="text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer shrink-0"
                 >
                   Dismiss
                 </button>
               </div>
             )}
 
-            {/* Futuristic Glass Hero Banner when not yet unlocked */}
+            {/* Hero Banner when on Free Plan */}
             {!isPro && (
-              <section className="glass-card rounded-2xl px-6 py-7 lg:px-8 lg:py-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 no-print">
+              <section className="glass-card rounded-2xl px-6 py-7 lg:px-8 lg:py-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 no-print animate-enter">
                 <div className="max-w-2xl space-y-2.5">
-                  <p className="text-xs font-medium text-emerald-400">
+                  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
                     Built for Local Shops · Contractors · Restaurants · Agencies · Ecommerce · Service Teams
                   </p>
-                  <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight text-slate-50 text-balance">
-                    Your AI marketing & operations command center — built for any small business at $10/month.
+                  <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight text-slate-900 dark:text-slate-50 text-balance">
+                    Your AI marketing &amp; operations command center — built for any small business at $10/month.
                   </h1>
-                  <p className="text-sm text-slate-300 leading-relaxed">
-                    Every tool and the Saved Vault are open to test right now. You have{' '}
-                    <span className="font-mono font-semibold text-emerald-300 tabular-nums">
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    All 6 core AI tools include{' '}
+                    <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
                       {creditsRemaining} / {MONTHLY_FREE_CREDITS}
                     </span>{' '}
-                    free monthly credits remaining (1 credit per generation).
+                    free monthly credits. Upgrade to <strong className="text-slate-900 dark:text-white">BizPilot Plus</strong> for unlimited credits, Promo Graphic Studio, Quote &amp; Invoice PDFs, 3 Brand Profiles, and 1-Click Refine.
                   </p>
                 </div>
 
@@ -636,15 +877,15 @@ export default function App() {
                     href={STRIPE_PAYMENT_LINK}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <Lock className="w-4 h-4" />
-                    Upgrade to Unlimited ($10/mo)
+                    <Sparkles className="w-4 h-4" />
+                    Upgrade to BizPilot Plus — $10/month
                   </a>
                   <button
                     type="button"
-                    onClick={() => setCheckoutModal({ open: true, reason: 'upgrade' })}
-                    className="text-xs text-slate-300 hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
+                    onClick={() => openPlusUpgradeModal()}
+                    className="text-xs text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
                   >
                     Already subscribed? Enter Access Code
                   </button>
@@ -661,47 +902,84 @@ export default function App() {
                     key={item.id}
                     type="button"
                     onClick={() => selectTool(item.id)}
-                    className={`px-3 py-2 text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-all duration-200 ease-out cursor-pointer ${
                       active
                         ? 'bg-emerald-400 text-slate-950 border-emerald-400 font-semibold'
-                        : 'bg-slate-900/75 text-slate-300 border-slate-700/80'
+                        : 'bg-white/80 dark:bg-slate-900/75 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700/80'
                     }`}
                   >
-                    {item.shortLabel}
+                    {item.plusOnly && !isPro && <Lock className="w-3 h-3" />}
+                    <span>{item.shortLabel}</span>
                   </button>
                 );
               })}
               <button
                 type="button"
                 onClick={() => selectTool('vault')}
-                className={`px-3 py-2 text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-colors cursor-pointer tabular-nums ${
+                className={`px-3 py-2 text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-all duration-200 ease-out cursor-pointer tabular-nums ${
                   activeTool === 'vault'
                     ? 'bg-emerald-400 text-slate-950 border-emerald-400 font-semibold'
-                    : 'bg-slate-900/75 text-slate-300 border-slate-700/80'
+                    : 'bg-white/80 dark:bg-slate-900/75 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700/80'
                 }`}
               >
                 Vault ({vaultItems.length})
               </button>
             </div>
 
-            {/* Persistent Collapsible My Business Setup Panel (Open on first visit) */}
+            {/* Business Setup Prompt Banner when Business Details are Blank */}
+            {isSetupIncomplete && (
+              <div className="glass-card rounded-xl px-5 py-4 border-emerald-500/45 bg-emerald-500/10 flex flex-wrap items-center justify-between gap-4 no-print animate-enter">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                      Complete Your Business Setup First
+                    </h2>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                      Enter your exact Business Name, What You Do, Location, and Services below so every AI tool, flyer, and invoice is tailored 100% exclusively to your business.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSetupOpenSignal((prev) => prev + 1)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Enter Business Details</span>
+                  <ArrowDown className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Persistent Multi-Brand My Business Setup Panel */}
             <div className="no-print">
               <BusinessProfileBar
-                profile={profile}
-                defaultOpen={isFirstVisitSetup}
-                onChange={handleProfileChange}
+                profiles={brandState.profiles}
+                activeIndex={brandState.activeIndex}
+                isPro={isPro}
+                defaultOpen={isFirstVisitSetup || isSetupIncomplete}
+                openSignal={setupOpenSignal}
+                onSelectBrand={handleSelectBrand}
+                onUpdateActiveProfile={handleUpdateActiveProfile}
+                onRequireUpgrade={() =>
+                  openPlusUpgradeModal('Multi-Brand Profile Switcher (Up to 3 Brands)')
+                }
               />
             </div>
 
             {/* Contextual Workspace Header */}
-            <div className="flex items-center justify-between gap-4 text-xs text-slate-400 px-1 no-print">
+            <div className="flex items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400 px-1 no-print">
               <div>
                 <span>Workspace</span>
-                <span className="mx-1.5" aria-hidden="true">/</span>
-                <span className="font-semibold text-slate-100">{activeNavMeta.label}</span>
+                <span className="mx-1.5" aria-hidden="true">
+                  /
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {activeNavMeta.label}
+                </span>
               </div>
               {!isPro && (
-                <span className="tabular-nums text-slate-300">
+                <span className="tabular-nums text-slate-600 dark:text-slate-300">
                   Free Plan: {creditsRemaining} / {MONTHLY_FREE_CREDITS} Monthly Credits Left
                 </span>
               )}
@@ -710,55 +988,83 @@ export default function App() {
             {/* Active Tool Viewport */}
             {activeTool === 'social' && (
               <SocialEngineTool
-                profile={profile}
+                profile={activeProfile}
+                isPro={isPro}
                 onBeforeGenerate={handleBeforeGenerate}
                 onGenerationSuccess={handleGenerationSuccess}
+                onRequireUpgrade={openPlusUpgradeModal}
                 onSaveToVault={handleSaveToVault}
               />
             )}
 
             {activeTool === 'review' && (
               <ReviewResponderTool
-                profile={profile}
+                profile={activeProfile}
+                isPro={isPro}
                 onBeforeGenerate={handleBeforeGenerate}
                 onGenerationSuccess={handleGenerationSuccess}
+                onRequireUpgrade={openPlusUpgradeModal}
                 onSaveToVault={handleSaveToVault}
               />
             )}
 
             {activeTool === 'followup' && (
               <LeadFollowUpTool
-                profile={profile}
+                profile={activeProfile}
+                isPro={isPro}
                 onBeforeGenerate={handleBeforeGenerate}
                 onGenerationSuccess={handleGenerationSuccess}
+                onRequireUpgrade={openPlusUpgradeModal}
                 onSaveToVault={handleSaveToVault}
               />
             )}
 
             {activeTool === 'ads' && (
               <AdOfferTool
-                profile={profile}
+                profile={activeProfile}
+                isPro={isPro}
                 onBeforeGenerate={handleBeforeGenerate}
                 onGenerationSuccess={handleGenerationSuccess}
+                onRequireUpgrade={openPlusUpgradeModal}
                 onSaveToVault={handleSaveToVault}
               />
             )}
 
             {activeTool === 'sop' && (
               <StaffSopTool
-                profile={profile}
+                profile={activeProfile}
+                isPro={isPro}
                 onBeforeGenerate={handleBeforeGenerate}
                 onGenerationSuccess={handleGenerationSuccess}
+                onRequireUpgrade={openPlusUpgradeModal}
                 onSaveToVault={handleSaveToVault}
               />
             )}
 
             {activeTool === 'prompt' && (
               <PromptArchitectTool
-                profile={profile}
+                profile={activeProfile}
+                isPro={isPro}
                 onBeforeGenerate={handleBeforeGenerate}
                 onGenerationSuccess={handleGenerationSuccess}
+                onRequireUpgrade={openPlusUpgradeModal}
                 onSaveToVault={handleSaveToVault}
+              />
+            )}
+
+            {activeTool === 'studio' && (
+              <PromoStudioTool
+                profile={activeProfile}
+                isPro={isPro}
+                onRequireUpgrade={openPlusUpgradeModal}
+              />
+            )}
+
+            {activeTool === 'invoice' && (
+              <InvoiceGeneratorTool
+                profile={activeProfile}
+                isPro={isPro}
+                onRequireUpgrade={openPlusUpgradeModal}
               />
             )}
 
@@ -774,10 +1080,19 @@ export default function App() {
         </div>
       </div>
 
-      {/* Stripe Checkout & Pro Unlock Modal */}
+      {/* Settings Drawer / Modal (Theme Switcher + Liquid Cursor Contrail Toggle) */}
+      <SettingsModal
+        isOpen={settingsOpen}
+        settings={settings}
+        onUpdateSettings={handleUpdateSettings}
+        onClose={() => setSettingsOpen(false)}
+      />
+
+      {/* Stripe Checkout & BizPilot Plus Unlock Modal */}
       <StripeModal
         isOpen={checkoutModal.open}
         reason={checkoutModal.reason}
+        featureLabel={checkoutModal.featureLabel}
         stripePaymentLink={STRIPE_PAYMENT_LINK}
         proAccessCode={PRO_ACCESS_CODE}
         onClose={() => setCheckoutModal({ open: false, reason: 'upgrade' })}

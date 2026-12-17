@@ -3,7 +3,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { GoogleGenAI } from '@google/genai';
-import { buildToolPrompt, type ApiToolKey } from './server/toolPrompts.ts';
+import { buildRefinePrompt, buildToolPrompt, type ApiToolKey } from './server/toolPrompts.ts';
 import type { BusinessProfile } from './src/types.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -15,6 +15,7 @@ const VALID_TOOLS: ReadonlySet<string> = new Set([
   'ads',
   'sop',
   'prompt',
+  'flyer_copy',
 ]);
 
 const ALLOWED_VIDEO_MIMES: ReadonlySet<string> = new Set([
@@ -195,6 +196,80 @@ async function startServer() {
       console.error('[/api/generate] Error:', err);
       res.status(500).json({
         error: 'Failed to generate content. Please check your inputs and try again.',
+      });
+    }
+  });
+
+  app.post('/api/refine', async (req, res) => {
+    try {
+      const body = req.body as {
+        tool?: string;
+        profile?: BusinessProfile;
+        currentResult?: unknown;
+        refineMode?: string;
+      };
+
+      if (!body.tool || !VALID_TOOLS.has(body.tool)) {
+        res.status(400).json({ error: 'Invalid or missing tool identifier.' });
+        return;
+      }
+
+      const validRefineModes = new Set(['shorter', 'persuasive', 'luxury', 'spanish']);
+      if (!body.refineMode || !validRefineModes.has(body.refineMode)) {
+        res.status(400).json({ error: 'Invalid refinement mode.' });
+        return;
+      }
+
+      if (!body.currentResult || typeof body.currentResult !== 'object') {
+        res.status(400).json({ error: 'Missing existing output to refine.' });
+        return;
+      }
+
+      const profile: BusinessProfile = body.profile ?? {
+        businessName: 'Local Business',
+        industry: 'Local Service Business',
+        location: 'United States',
+        servicesAndPricing: 'Core services',
+        brandTone: 'Friendly',
+      };
+
+      const ai = getGeminiClient();
+      const promptConfig = buildRefinePrompt(
+        body.tool as ApiToolKey,
+        profile,
+        body.currentResult,
+        body.refineMode as 'shorter' | 'persuasive' | 'luxury' | 'spanish'
+      );
+
+      const rawJson = await callGeminiWithRetry(ai, {
+        input: promptConfig.userPrompt,
+        systemInstruction: promptConfig.systemInstruction,
+        schema: promptConfig.schema,
+      });
+
+      const parsed = JSON.parse(rawJson);
+      res.json({ result: parsed });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+
+      if (message === 'MISSING_GEMINI_API_KEY') {
+        res.status(500).json({
+          error:
+            'GEMINI_API_KEY is not configured. Please add your Gemini API key in Settings > Secrets.',
+        });
+        return;
+      }
+
+      if (message.includes('RESOURCE_EXHAUSTED')) {
+        res.status(429).json({
+          error: 'API rate limit reached. Please wait a moment and try again.',
+        });
+        return;
+      }
+
+      console.error('[/api/refine] Error:', err);
+      res.status(500).json({
+        error: 'Failed to refine output. Please try again.',
       });
     }
   });

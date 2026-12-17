@@ -1,156 +1,228 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronUp, Check, Building2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Building2, Check, ChevronDown, ChevronUp, Lock } from 'lucide-react';
 import type { BrandTone, BusinessProfile } from '../types';
-import { BRAND_TONES, INDUSTRY_PRESETS } from '../presets';
+import { BRAND_TONES } from '../presets';
 
 interface BusinessProfileBarProps {
-  profile: BusinessProfile;
+  profiles: BusinessProfile[];
+  activeIndex: number;
+  isPro: boolean;
   defaultOpen?: boolean;
-  onChange: (updated: BusinessProfile) => void;
+  openSignal?: number;
+  onSelectBrand: (index: number) => void;
+  onUpdateActiveProfile: (updated: BusinessProfile) => void;
+  onRequireUpgrade: () => void;
 }
 
 export function BusinessProfileBar({
-  profile,
+  profiles,
+  activeIndex,
+  isPro,
   defaultOpen = false,
-  onChange,
+  openSignal = 0,
+  onSelectBrand,
+  onUpdateActiveProfile,
+  onRequireUpgrade,
 }: BusinessProfileBarProps) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [savedNotice, setSavedNotice] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+
+  const activeProfile = profiles[activeIndex] ?? profiles[0];
+
+  useEffect(() => {
+    if (openSignal > 0) {
+      setIsOpen(true);
+      sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => {
+        nameInputRef.current?.focus();
+      }, 150);
+    }
+  }, [openSignal]);
 
   const handleFieldChange = <K extends keyof BusinessProfile>(
     key: K,
     value: BusinessProfile[K]
   ) => {
-    onChange({ ...profile, [key]: value });
-  };
-
-  const handleApplyPreset = (presetProfile: BusinessProfile) => {
-    onChange(presetProfile);
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 1800);
+    onUpdateActiveProfile({ ...activeProfile, [key]: value });
   };
 
   const handleManualSave = () => {
-    onChange({ ...profile });
+    onUpdateActiveProfile({ ...activeProfile });
     setSavedNotice(true);
-    setIsOpen(false);
+    if (
+      activeProfile.businessName.trim() &&
+      activeProfile.industry.trim() &&
+      activeProfile.location.trim()
+    ) {
+      setIsOpen(false);
+    }
     setTimeout(() => setSavedNotice(false), 2000);
   };
 
   return (
     <section
+      ref={sectionRef}
       aria-label="My Business Setup"
-      className="glass-card rounded-xl transition-colors"
+      className="glass-card rounded-xl transition-all duration-200 ease-out"
     >
       <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
             <Building2 className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-50">
+            <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-50">
               <span>My Business Setup</span>
+              <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                · Brand {activeIndex + 1} of {profiles.length}
+              </span>
               {savedNotice && (
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
                   <Check className="w-3.5 h-3.5" />
                   Saved
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-400 truncate max-w-2xl tracking-wide">
-              <span className="font-medium text-slate-200">
-                {profile.businessName || 'Your Business Name'}
+            <p className="text-xs text-slate-600 dark:text-slate-400 truncate max-w-2xl tracking-wide">
+              <span className="font-medium text-slate-800 dark:text-slate-200">
+                {activeProfile.businessName.trim() || 'Business Name Not Set'}
               </span>
               <span className="mx-1.5" aria-hidden="true">·</span>
-              <span>{profile.industry || 'What your business does'}</span>
+              <span>{activeProfile.industry.trim() || 'Industry / Specialty Not Set'}</span>
               <span className="mx-1.5" aria-hidden="true">·</span>
-              <span>{profile.location || 'City / Location'}</span>
+              <span>{activeProfile.location.trim() || 'City / Location Not Set'}</span>
               <span className="mx-1.5" aria-hidden="true">·</span>
-              <span>{profile.brandTone} voice</span>
+              <span>{activeProfile.brandTone} voice</span>
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsOpen((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-200 bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <span>{isOpen ? 'Collapse Setup' : 'Edit Business Setup'}</span>
-          {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Multi-Brand Profile Switcher */}
+          <div
+            role="tablist"
+            aria-label="Business profile slots"
+            className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#040b18]/80 border border-slate-200 dark:border-slate-800 rounded-lg"
+          >
+            {profiles.map((slot, idx) => {
+              const locked = idx > 0 && !isPro;
+              const active = idx === activeIndex;
+              const shortTitle = slot.businessName?.trim()
+                ? slot.businessName.split(' ').slice(0, 2).join(' ')
+                : `Brand ${idx + 1}`;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    if (locked) {
+                      onRequireUpgrade();
+                      return;
+                    }
+                    onSelectBrand(idx);
+                  }}
+                  title={
+                    locked
+                      ? 'BizPilot Plus unlocks up to 3 separate business profiles'
+                      : `Switch to ${slot.businessName || `Brand ${idx + 1}`}`
+                  }
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-emerald-500 text-slate-950 font-semibold shadow-xs'
+                      : locked
+                        ? 'text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300'
+                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                  }`}
+                >
+                  {locked && <Lock className="w-3 h-3" />}
+                  <span>
+                    {idx === 0 ? shortTitle : `Brand ${idx + 1}`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span>{isOpen ? 'Collapse Setup' : 'Edit Business Setup'}</span>
+            {isOpen ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
       </div>
 
       {isOpen && (
-        <div className="border-t border-slate-800/80 px-5 py-5 space-y-5">
+        <div className="border-t border-slate-200 dark:border-slate-800/80 px-5 py-5 space-y-5 animate-enter">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-slate-300">
-              Save once, personalize every tool. Every caption, email, review reply, and SOP automatically adapts to your business.
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Your details lock every AI tool strictly to your exact business, niche, and city.{' '}
+              {isPro
+                ? 'Switch between up to 3 separate brands anytime using the tabs above.'
+                : 'Upgrade to BizPilot Plus to manage up to 3 separate business profiles.'}
             </p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-slate-400 mr-1">Try an example:</span>
-              {INDUSTRY_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => handleApplyPreset(preset.profile)}
-                  className="px-2.5 py-1 text-xs font-medium text-slate-300 bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-300 border border-slate-700/70 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label
                 htmlFor="biz-name"
-                className="block text-xs font-semibold text-slate-200 mb-1.5"
+                className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
               >
-                Business Name
+                Business Name *
               </label>
               <input
+                ref={nameInputRef}
                 id="biz-name"
                 type="text"
-                value={profile.businessName}
+                value={activeProfile.businessName}
                 onChange={(e) => handleFieldChange('businessName', e.target.value)}
-                placeholder="e.g., Summit Coffee Co., Apex Roofing, or Urban Fitness Studio"
-                className="w-full px-3 py-2 text-sm text-slate-100 bg-[#040b18]/80 border border-slate-700/80 rounded-lg placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 focus:border-emerald-400"
+                placeholder="Enter your exact Business Name"
+                className="w-full px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-[#040b18]/80 border border-slate-300 dark:border-slate-700/80 rounded-lg placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all duration-200 ease-out"
               />
             </div>
 
             <div>
               <label
                 htmlFor="biz-industry"
-                className="block text-xs font-semibold text-slate-200 mb-1.5"
+                className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
               >
-                What Your Business Does
+                What Your Business Does *
               </label>
               <input
                 id="biz-industry"
                 type="text"
-                value={profile.industry}
+                value={activeProfile.industry}
                 onChange={(e) => handleFieldChange('industry', e.target.value)}
-                placeholder="e.g., Specialty coffee shop, roofing contractor, or ecommerce brand"
-                className="w-full px-3 py-2 text-sm text-slate-100 bg-[#040b18]/80 border border-slate-700/80 rounded-lg placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 focus:border-emerald-400"
+                placeholder="Your exact industry, niche & specialty"
+                className="w-full px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-[#040b18]/80 border border-slate-300 dark:border-slate-700/80 rounded-lg placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all duration-200 ease-out"
               />
             </div>
 
             <div>
               <label
                 htmlFor="biz-location"
-                className="block text-xs font-semibold text-slate-200 mb-1.5"
+                className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
               >
-                City / Location
+                City / Service Area *
               </label>
               <input
                 id="biz-location"
                 type="text"
-                value={profile.location}
+                value={activeProfile.location}
                 onChange={(e) => handleFieldChange('location', e.target.value)}
-                placeholder="e.g., Denver, CO or Nationwide Online"
-                className="w-full px-3 py-2 text-sm text-slate-100 bg-[#040b18]/80 border border-slate-700/80 rounded-lg placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 focus:border-emerald-400"
+                placeholder="Enter your City, State or Service Area"
+                className="w-full px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-[#040b18]/80 border border-slate-300 dark:border-slate-700/80 rounded-lg placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all duration-200 ease-out"
               />
             </div>
           </div>
@@ -159,37 +231,37 @@ export function BusinessProfileBar({
             <div className="lg:col-span-2">
               <label
                 htmlFor="biz-services"
-                className="block text-xs font-semibold text-slate-200 mb-1.5"
+                className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
               >
-                Main Products or Services
+                Main Products, Services &amp; Pricing
               </label>
               <textarea
                 id="biz-services"
                 rows={2}
-                value={profile.servicesAndPricing}
+                value={activeProfile.servicesAndPricing}
                 onChange={(e) => handleFieldChange('servicesAndPricing', e.target.value)}
-                placeholder="e.g., Signature Pour-Over ($6), Whole Bean Bags ($18), Office Catering ($160+)"
-                className="w-full px-3 py-2 text-sm text-slate-100 bg-[#040b18]/80 border border-slate-700/80 rounded-lg placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 focus:border-emerald-400 resize-y"
+                placeholder="List your key products/services and prices, separated by commas (used across ads, flyers & invoices)"
+                className="w-full px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-[#040b18]/80 border border-slate-300 dark:border-slate-700/80 rounded-lg placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 resize-y transition-all duration-200 ease-out"
               />
             </div>
 
             <div>
-              <span className="block text-xs font-semibold text-slate-200 mb-1.5">
+              <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
                 Brand Voice
               </span>
-              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#040b18]/80 border border-slate-800 rounded-lg">
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 dark:bg-[#040b18]/80 border border-slate-200 dark:border-slate-800 rounded-lg">
                 {BRAND_TONES.map((tone) => {
-                  const active = profile.brandTone === tone.value;
+                  const active = activeProfile.brandTone === tone.value;
                   return (
                     <button
                       key={tone.value}
                       type="button"
                       title={tone.hint}
                       onClick={() => handleFieldChange('brandTone', tone.value as BrandTone)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
                         active
                           ? 'bg-emerald-500 text-slate-950 font-semibold'
-                          : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                          : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/70'
                       }`}
                     >
                       {tone.value}
@@ -204,10 +276,10 @@ export function BusinessProfileBar({
             <button
               type="button"
               onClick={handleManualSave}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
-              Save Business Setup
+              Save Brand {activeIndex + 1} Setup
             </button>
           </div>
         </div>
