@@ -17,6 +17,27 @@ export const STORAGE_KEYS = {
 
 export const SAVED_EVENT_NAME = 'bizpilot:saved';
 
+export interface PosterImageLayer {
+  id: string;
+  name: string;
+  dataUrl: string;
+  xRatio: number;
+  yRatio: number;
+  widthRatio: number;
+  aspectRatio: number;
+  rotation: number;
+  rounded: boolean;
+  shadow: boolean;
+  border: boolean;
+}
+
+export interface FlyerCustomColors {
+  enabled: boolean;
+  backgroundColor: string;
+  accentColor: string;
+  textColor: string;
+}
+
 export interface FlyerDraft {
   format: 'post' | 'story' | 'flyer';
   template: 'editorial' | 'brutalist' | 'glass' | 'arch' | 'split' | 'luxury' | 'poster';
@@ -30,6 +51,9 @@ export interface FlyerDraft {
   photoDataUrl?: string | null;
   photoName?: string | null;
   artworkSeed?: number;
+  layers?: PosterImageLayer[];
+  customColors?: FlyerCustomColors;
+  extractedSwatches?: string[];
 }
 
 export interface InvoiceDraftItem {
