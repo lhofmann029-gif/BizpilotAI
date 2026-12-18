@@ -67,38 +67,6 @@ function buildQrImageUrl(url: string, provider: 'primary' | 'fallback'): string 
   )}`;
 }
 
-function normalizePromoResult(raw: unknown): LocalPromoResult {
-  if (!raw || typeof raw !== 'object') {
-    throw new Error('Unexpected response format from Gemini. Please try again.');
-  }
-  const obj = raw as Record<string, unknown>;
-  const socialObj =
-    obj.socialAd && typeof obj.socialAd === 'object'
-      ? (obj.socialAd as Record<string, unknown>)
-      : {};
-  const vipObj =
-    obj.vipBlast && typeof obj.vipBlast === 'object'
-      ? (obj.vipBlast as Record<string, unknown>)
-      : {};
-
-  const headline = String(socialObj.headline ?? obj.headline ?? '').trim();
-  const body = String(socialObj.body ?? obj.body ?? '').trim();
-  const cta = String(socialObj.cta ?? obj.cta ?? 'Claim Your Offer Today').trim();
-  const subject = String(vipObj.subject ?? obj.subject ?? 'Your Local VIP Offer').trim();
-  const message = String(vipObj.message ?? obj.message ?? '').trim();
-  const windowSignHook = String(obj.windowSignHook ?? obj.counterHook ?? '').trim();
-
-  if (!headline || !body || !message || !windowSignHook) {
-    throw new Error('Gemini returned an incomplete promo campaign. Please click Build Promo Campaign again.');
-  }
-
-  return {
-    socialAd: { headline, body, cta },
-    vipBlast: { subject, message },
-    windowSignHook,
-  };
-}
-
 export function LocalPromoQrTool({
   profile,
   isPro,
@@ -192,57 +160,29 @@ export function LocalPromoQrTool({
     }
   }, [qrImageUrl]);
 
-  const runBuildPromoCampaign = async () => {
-    if (loading) return;
-    setError(null);
-
-    if (!onBeforeGenerate()) {
-      setError(
-        'Free monthly AI credits reached. Upgrade to BizPilot Plus or enter your access code in the modal to continue.'
-      );
-      return;
-    }
-
-    const businessLabel = String(profile?.businessName ?? '').trim() || 'our local business';
-    const effectiveProfile: BusinessProfile = {
-      businessName: businessLabel,
-      industry: String(profile?.industry ?? '').trim() || 'Local Business',
-      location: String(profile?.location ?? '').trim() || 'Local Service Area',
-      servicesAndPricing:
-        String(profile?.servicesAndPricing ?? '').trim() || 'Core local services',
-      brandTone: profile?.brandTone || 'Friendly',
-    };
-    const selectedGoal = String(campaignGoal || CAMPAIGN_GOALS[0]).trim() || CAMPAIGN_GOALS[0];
-    const effectiveOfferDetail =
-      String(offerDetail ?? '').trim() ||
-      `a special limited-time welcome offer for new local customers at ${businessLabel}`;
+  const handleGenerate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onBeforeGenerate()) return;
 
     setLoading(true);
+    setError(null);
     try {
-      const raw = await generateToolOutput<LocalPromoResult>('ads', effectiveProfile, {
-        campaignGoal: selectedGoal,
-        offerDetail: effectiveOfferDetail,
+      const data = await generateToolOutput<LocalPromoResult>('ads', profile, {
+        campaignGoal: campaignGoal || CAMPAIGN_GOALS[0],
+        offerDetail:
+          offerDetail.trim() ||
+          `a special limited-time welcome offer for new local customers at ${String(profile?.businessName ?? '').trim() || 'our local business'}`,
       });
-      const normalized = normalizePromoResult(raw);
-      setResult(normalized);
+      setResult(data);
       onGenerationSuccess();
       window.setTimeout(() => {
         resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 60);
     } catch (err) {
-      const msg =
-        err instanceof Error && err.message
-          ? err.message
-          : String(err || 'Unable to generate your promo campaign right now. Please try again.');
-      setError(msg);
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    void runBuildPromoCampaign();
   };
 
   const handleRefine = async (refineMode: RefineMode) => {
@@ -250,23 +190,15 @@ export function LocalPromoQrTool({
     setRefiningMode(refineMode);
     setError(null);
     try {
-      const effectiveProfile: BusinessProfile = {
-        businessName: String(profile?.businessName ?? '').trim() || 'our local business',
-        industry: String(profile?.industry ?? '').trim() || 'Local Business',
-        location: String(profile?.location ?? '').trim() || 'Local Service Area',
-        servicesAndPricing:
-          String(profile?.servicesAndPricing ?? '').trim() || 'Core local services',
-        brandTone: profile?.brandTone || 'Friendly',
-      };
       const updated = await refineToolOutput<LocalPromoResult>(
         'ads',
-        effectiveProfile,
+        profile,
         result,
         refineMode
       );
-      setResult(normalizePromoResult(updated));
+      setResult(updated);
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : String(err || 'Refinement failed.'));
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setRefiningMode(null);
     }
@@ -350,7 +282,7 @@ export function LocalPromoQrTool({
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-5">
+          <form onSubmit={handleGenerate} className="mt-5 space-y-5">
             <div>
               <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-2">
                 1. Pick Your Campaign Goal
@@ -402,9 +334,8 @@ export function LocalPromoQrTool({
 
             <div className="flex items-center justify-end pt-1">
               <button
-                type="button"
+                type="submit"
                 disabled={loading}
-                onClick={() => void runBuildPromoCampaign()}
                 className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {loading ? (

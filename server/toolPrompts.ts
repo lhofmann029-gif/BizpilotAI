@@ -215,8 +215,8 @@ export function buildToolPrompt(
         `a special limited-time welcome offer for new local customers at ${businessLabel}`;
       return finalize({
         systemInstruction:
-          'You are a direct-response local promotion strategist. Using ONLY the saved business profile, craft: (1) a high-converting Facebook/Instagram social ad (headline, body, and call-to-action), (2) an exact 3-sentence VIP text/email blast for past customers, and (3) a punchy 5-word window sign / counter card headline.',
-        userPrompt: `Build a Local Promo Campaign strictly for ${businessLabel}:\n\n${profileContext}\n\nCampaign Goal: ${campaignGoal}\nOffer Detail: ${offerDetail}\n\nRequirements:\n- socialAd.headline: attention-grabbing Facebook/Instagram headline referencing the offer and ${profile.location || 'local customers'}.\n- socialAd.body: crisp, persuasive social post body matched to the ${profile.brandTone || 'Friendly'} brand voice and referencing real offerings.\n- socialAd.cta: clear action phrase (e.g. "Scan or Tap to Claim Now").\n- vipBlast.subject: short 4-7 word email subject line.\n- vipBlast.message: EXACTLY 3 clear sentences written for past customers to redeem this VIP offer.\n- windowSignHook: punchy 5-word (3-6 words max) counter card or window sign headline.`,
+          'You are a direct-response local promotion strategist. Return plain text only (no JSON, no code fences, no markdown backticks) using the exact section tags requested.',
+        userPrompt: `Build a Local Promo Campaign strictly for ${businessLabel}:\n\n${profileContext}\n\nCampaign Goal: ${campaignGoal}\nOffer Detail: ${offerDetail}\n\nFormat your reply as plain text with these exact 6 section markers on their own lines:\n\n[HEADLINE]\n(Attention-grabbing Facebook/Instagram headline referencing the offer and ${profile.location || 'local customers'})\n\n[BODY]\n(Persuasive social ad body matched to the ${profile.brandTone || 'Friendly'} brand voice and referencing real offerings)\n\n[CTA]\n(Short clear call-to-action phrase, e.g. Scan or Tap to Claim Now)\n\n[VIP_SUBJECT]\n(Short 4-7 word VIP email/text subject line)\n\n[VIP_MESSAGE]\n(EXACTLY 3 clear sentences written for past customers to redeem this VIP offer)\n\n[WINDOW_SIGN]\n(Punchy 3-6 word counter card or storefront window sign headline)`,
         schema: {
           type: 'object',
           properties: {
@@ -237,10 +237,7 @@ export function buildToolPrompt(
               },
               required: ['subject', 'message'],
             },
-            windowSignHook: {
-              type: 'string',
-              description: 'Punchy ~5-word headline for a storefront window sign or counter card.',
-            },
+            windowSignHook: { type: 'string' },
           },
           required: ['socialAd', 'vipBlast', 'windowSignHook'],
         },

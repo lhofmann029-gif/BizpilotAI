@@ -48,8 +48,9 @@ async function callGeminiWithRetry(
   params: {
     input: InteractionInput;
     systemInstruction: string;
-    schema: Record<string, unknown>;
+    schema?: Record<string, unknown>;
     thinkingLevel?: 'low' | 'medium' | 'high';
+    plainText?: boolean;
   }
 ): Promise<string> {
   const maxAttempts = 3;
@@ -65,11 +66,15 @@ async function callGeminiWithRetry(
           thinking_level: params.thinkingLevel ?? 'low',
         },
         store: false,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: params.schema,
-        },
+        ...(params.plainText || !params.schema
+          ? {}
+          : {
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: params.schema,
+              },
+            }),
       });
 
       const text = interaction.output_text?.trim();
@@ -96,6 +101,44 @@ async function callGeminiWithRetry(
   }
 
   throw lastError;
+}
+
+function parsePlainTextPromoResponse(rawText: string, businessName: string) {
+  const clean = rawText.trim();
+  const extractTag = (tag: string): string => {
+    const bracketRe = new RegExp(
+      `\\[${tag}\\]\\s*([\\s\\S]*?)(?=\\n\\s*\\[(?:HEADLINE|BODY|CTA|VIP_SUBJECT|VIP_MESSAGE|WINDOW_SIGN)\\]|$)`,
+      'i'
+    );
+    const match = clean.match(bracketRe);
+    if (match?.[1]?.trim()) {
+      return match[1].trim();
+    }
+    const labelRe = new RegExp(
+      `^${tag}\\s*:\\s*([\\s\\S]*?)(?=\\n(?:HEADLINE|BODY|CTA|VIP_SUBJECT|VIP_MESSAGE|WINDOW_SIGN)\\s*:|$)`,
+      'im'
+    );
+    const labelMatch = clean.match(labelRe);
+    return labelMatch?.[1]?.trim() || '';
+  };
+
+  const blocks = clean
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  const headline = extractTag('HEADLINE') || blocks[0] || `Special Offer from ${businessName}`;
+  const body = extractTag('BODY') || blocks.slice(1).join('\n\n') || clean;
+  const cta = extractTag('CTA') || 'Tap or Scan to Claim Your Offer Today';
+  const subject = extractTag('VIP_SUBJECT') || `VIP Offer from ${businessName}`;
+  const message = extractTag('VIP_MESSAGE') || body;
+  const windowSignHook = extractTag('WINDOW_SIGN') || headline.split(/\s+/).slice(0, 6).join(' ');
+
+  return {
+    socialAd: { headline, body, cta },
+    vipBlast: { subject, message },
+    windowSignHook,
+  };
 }
 
 function parseGeminiJson(rawText: string): unknown {
@@ -204,14 +247,18 @@ async function startServer() {
         ];
       }
 
-      const rawJson = await callGeminiWithRetry(ai, {
+      const isPlainPromo = body.tool === 'ads';
+      const rawOutput = await callGeminiWithRetry(ai, {
         input,
         systemInstruction: promptConfig.systemInstruction,
-        schema: promptConfig.schema,
+        schema: isPlainPromo ? undefined : promptConfig.schema,
+        plainText: isPlainPromo,
         thinkingLevel: body.tool === 'social' && payload.duration === '30' ? 'medium' : 'low',
       });
 
-      const parsed = parseGeminiJson(rawJson);
+      const parsed = isPlainPromo
+        ? parsePlainTextPromoResponse(rawOutput, profile.businessName)
+        : parseGeminiJson(rawOutput);
       res.json({ result: parsed });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
