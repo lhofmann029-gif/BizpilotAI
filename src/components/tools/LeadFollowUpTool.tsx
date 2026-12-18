@@ -88,7 +88,7 @@ export function LeadFollowUpTool({
 
   return (
     <div className="space-y-6 animate-enter">
-      <div className="glass-card rounded-xl p-6">
+      <div className="glass-card rounded-xl p-4 sm:p-6">
         <div className="pb-5 border-b border-slate-200 dark:border-slate-800/80">
           <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">
             Follow-Up &amp; Sales Outreach Writer
@@ -110,13 +110,13 @@ export function LeadFollowUpTool({
             <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
               Outreach Scenario
             </span>
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-[#040b18]/80 border border-slate-200 dark:border-slate-800 rounded-lg w-fit">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-[#040b18]/80 border border-slate-200 dark:border-slate-800 rounded-lg w-full sm:w-fit max-w-full">
               {SCENARIOS.map((item) => (
                 <button
                   key={item}
                   type="button"
                   onClick={() => setScenario(item)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-normal text-left sm:whitespace-nowrap cursor-pointer ${
                     scenario === item
                       ? 'bg-emerald-500 text-slate-950 font-semibold'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -153,7 +153,7 @@ export function LeadFollowUpTool({
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+              className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
             >
               {loading ? (
                 <>

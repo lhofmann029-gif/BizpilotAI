@@ -261,7 +261,19 @@ async function startServer() {
         return;
       }
 
-      if (message.includes('RESOURCE_EXHAUSTED')) {
+      if (
+        message.includes('PERMISSION_DENIED') ||
+        message.includes('API_KEY_INVALID') ||
+        message.includes('API key not valid')
+      ) {
+        res.status(401).json({
+          error:
+            'Gemini API key was rejected. Please verify your key in Settings > Secrets.',
+        });
+        return;
+      }
+
+      if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
         res.status(429).json({
           error: 'API rate limit reached. Please wait a moment and try again.',
         });
@@ -298,6 +310,29 @@ async function startServer() {
       res.type('application/xml; charset=utf-8').sendFile(filePath);
     } else {
       res.status(404).send('Sitemap not found.');
+    }
+  });
+
+  app.get('/logo.png', (_req, res) => {
+    const prodPath = path.resolve(process.cwd(), 'dist', 'logo.png');
+    const devPath = path.resolve(process.cwd(), 'public', 'logo.png');
+    const assetFallbackPath = path.resolve(
+      process.cwd(),
+      'public',
+      'assets',
+      'aistudio',
+      'Neon_Orbit_AI_Mascot_Logo_80b66aeb.png'
+    );
+    const filePath = fs.existsSync(devPath)
+      ? devPath
+      : fs.existsSync(prodPath)
+        ? prodPath
+        : assetFallbackPath;
+    if (fs.existsSync(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.type('image/png').sendFile(filePath);
+    } else {
+      res.status(404).send('Logo not found.');
     }
   });
 

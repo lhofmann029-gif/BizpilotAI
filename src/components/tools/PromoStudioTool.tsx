@@ -787,22 +787,30 @@ export function PromoStudioTool({
       return;
     }
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const link = document.createElement('a');
-    const safeName = (profile.businessName || 'bizpilot-promo')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-    link.download = `${safeName}-${format}-${template}.png`;
-    link.href = canvas.toDataURL('image/png');
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    if (!canvas) {
+      setAiError('Preview canvas is not ready yet. Please try again.');
+      return;
+    }
+    try {
+      const dataUrl = canvas.toDataURL('image/png');
+      const link = document.createElement('a');
+      const safeName = (profile.businessName || 'bizpilot-promo')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '');
+      link.download = `${safeName || 'bizpilot'}-${format}-${template}.png`;
+      link.href = dataUrl;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch {
+      setAiError('Unable to export PNG on this device. Try removing the photo or using another browser.');
+    }
   };
 
   if (!isPro) {
     return (
-      <div className="glass-card rounded-2xl p-8 max-w-3xl mx-auto text-center space-y-5 animate-enter">
+      <div className="glass-card rounded-2xl p-6 sm:p-8 max-w-3xl mx-auto text-center space-y-5 animate-enter">
         <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
           <ImageIcon className="w-6 h-6" />
         </div>
@@ -826,7 +834,7 @@ export function PromoStudioTool({
         <button
           type="button"
           onClick={() => onRequireUpgrade('1-Click Promo Flyer & Social Graphic Studio')}
-          className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition-all duration-200 ease-out cursor-pointer"
+          className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition-all duration-200 ease-out cursor-pointer"
         >
           <Sparkles className="w-4 h-4" />
           <span>Upgrade to BizPilot Plus — $10/month</span>
@@ -837,7 +845,7 @@ export function PromoStudioTool({
 
   return (
     <div className="space-y-6 animate-enter">
-      <div className="glass-card rounded-xl p-6">
+      <div className="glass-card rounded-xl p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800/80">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">
@@ -852,12 +860,12 @@ export function PromoStudioTool({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleResetToProfile}
               title="Re-fill copy from your active Business Setup"
-              className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+              className="flex-1 sm:flex-initial min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Reset Copy
@@ -867,7 +875,7 @@ export function PromoStudioTool({
               type="button"
               disabled={aiLoading}
               onClick={handleAiWriteCopy}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              className="flex-1 sm:flex-initial min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
             >
               {aiLoading ? (
                 <>
@@ -885,7 +893,7 @@ export function PromoStudioTool({
             <button
               type="button"
               onClick={handleDownloadPng}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="w-4 h-4" />
               Download High-Res PNG
@@ -916,7 +924,7 @@ export function PromoStudioTool({
                     key={key}
                     type="button"
                     onClick={() => setFormat(key)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out cursor-pointer ${
+                    className={`min-h-[40px] sm:min-h-[34px] px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out cursor-pointer text-left ${
                       format === key
                         ? 'bg-emerald-500 text-slate-950 font-semibold'
                         : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -1038,7 +1046,7 @@ export function PromoStudioTool({
                       key={p.id}
                       type="button"
                       onClick={() => setPresetId(p.id)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-all duration-200 ease-out cursor-pointer ${
+                      className={`min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-all duration-200 ease-out cursor-pointer ${
                         presetId === p.id
                           ? 'border-emerald-500 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
                           : 'border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-300'

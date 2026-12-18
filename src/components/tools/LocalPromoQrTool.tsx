@@ -16,6 +16,7 @@ import type {
   VaultCategory,
 } from '../../types';
 import { generateToolOutput, refineToolOutput } from '../../utils/api';
+import { copyTextSafely } from '../../utils/clipboard';
 import {
   readStorageJson,
   STORAGE_KEYS,
@@ -204,9 +205,13 @@ export function LocalPromoQrTool({
 
   const handleCopyUrl = async () => {
     if (!debouncedUrl) return;
-    await navigator.clipboard.writeText(debouncedUrl);
-    setCopiedUrl(true);
-    setTimeout(() => setCopiedUrl(false), 1600);
+    const ok = await copyTextSafely(debouncedUrl);
+    if (ok) {
+      setCopiedUrl(true);
+      setTimeout(() => setCopiedUrl(false), 1600);
+    } else {
+      setQrError('Could not copy automatically. Tap the URL field to copy.');
+    }
   };
 
   const bizDisplay = profile.businessName.trim() || 'your business';
@@ -220,7 +225,7 @@ export function LocalPromoQrTool({
       {/* Main 2-Column Workspace: Left = Promo Campaign AI Form, Right = Live QR Code Studio */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Left: Campaign Copy Form */}
-        <div className="xl:col-span-7 glass-card rounded-xl p-6">
+        <div className="xl:col-span-7 glass-card rounded-xl p-4 sm:p-6">
           <div className="pb-5 border-b border-slate-200 dark:border-slate-800/80">
             <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">
               Local Promo &amp; QR Code Campaign Builder
@@ -258,7 +263,7 @@ export function LocalPromoQrTool({
                       key={goal}
                       type="button"
                       onClick={() => setCampaignGoal(goal)}
-                      className={`px-3.5 py-2.5 text-xs font-semibold rounded-lg border text-left transition-all duration-200 ease-out cursor-pointer ${
+                      className={`min-h-[44px] px-3.5 py-2.5 text-xs font-semibold rounded-lg border text-left transition-all duration-200 ease-out cursor-pointer ${
                         active
                           ? 'bg-emerald-500 text-slate-950 border-emerald-500 shadow-xs'
                           : 'bg-slate-100/90 dark:bg-[#040b18]/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-emerald-500/50'
@@ -299,7 +304,7 @@ export function LocalPromoQrTool({
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {loading ? (
                   <>
@@ -318,7 +323,7 @@ export function LocalPromoQrTool({
         </div>
 
         {/* Right: Built-In Live QR Code Generator */}
-        <div className="xl:col-span-5 glass-card rounded-xl p-6 space-y-4">
+        <div className="xl:col-span-5 glass-card rounded-xl p-4 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800/80">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -393,12 +398,12 @@ export function LocalPromoQrTool({
             <p className="text-xs text-red-600 dark:text-red-300">{qrError}</p>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
             <button
               type="button"
               disabled={!qrImageUrl || downloadingQr}
               onClick={handleDownloadQrPng}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-45 rounded-lg transition-all duration-200 ease-out whitespace-nowrap cursor-pointer"
+              className="w-full sm:flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-45 rounded-lg transition-all duration-200 ease-out whitespace-nowrap cursor-pointer"
             >
               {downloadingQr ? (
                 <>
@@ -417,7 +422,7 @@ export function LocalPromoQrTool({
               type="button"
               disabled={!debouncedUrl}
               onClick={handleCopyUrl}
-              className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 disabled:opacity-45 rounded-lg transition-all duration-200 ease-out whitespace-nowrap cursor-pointer"
+              className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 disabled:opacity-45 rounded-lg transition-all duration-200 ease-out whitespace-nowrap cursor-pointer"
             >
               {copiedUrl ? (
                 <>

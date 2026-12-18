@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { BusinessProfile } from '../../types';
+import { copyTextSafely } from '../../utils/clipboard';
 import {
   readStorageJson,
   STORAGE_KEYS,
@@ -104,6 +105,7 @@ export function InvoiceGeneratorTool({
       'Thank you for your business! Accepted payments: Card, Bank Transfer, or Check.'
   );
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const quickServices = useMemo(
     () => parseProfileServices(profile.servicesAndPricing),
@@ -223,6 +225,7 @@ export function InvoiceGeneratorTool({
   };
 
   const handleCopySummary = async () => {
+    setActionError(null);
     const lines = items
       .map(
         (it) =>
@@ -240,14 +243,18 @@ export function InvoiceGeneratorTool({
     )}\nDiscount: -${formatMoney(discount)}\nTax (${taxRate}%): ${formatMoney(
       tax
     )}\nGrand Total: ${formatMoney(total)}\n\n${notes}`;
-    await navigator.clipboard.writeText(summary);
-    setCopiedSummary(true);
-    setTimeout(() => setCopiedSummary(false), 1600);
+    const ok = await copyTextSafely(summary);
+    if (ok) {
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 1600);
+    } else {
+      setActionError('Could not copy automatically on this browser. Try Print / Download PDF instead.');
+    }
   };
 
   if (!isPro) {
     return (
-      <div className="glass-card rounded-2xl p-8 max-w-3xl mx-auto text-center space-y-5 animate-enter">
+      <div className="glass-card rounded-2xl p-6 sm:p-8 max-w-3xl mx-auto text-center space-y-5 animate-enter">
         <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
           <FileText className="w-6 h-6" />
         </div>
@@ -271,7 +278,7 @@ export function InvoiceGeneratorTool({
         <button
           type="button"
           onClick={() => onRequireUpgrade('Instant Quote, Invoice & Estimate Builder')}
-          className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition-all duration-200 ease-out cursor-pointer"
+          className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition-all duration-200 ease-out cursor-pointer"
         >
           <Sparkles className="w-4 h-4" />
           <span>Upgrade to BizPilot Plus — $10/month</span>
@@ -283,7 +290,7 @@ export function InvoiceGeneratorTool({
   return (
     <div className="space-y-6 animate-enter">
       {/* Top Action Header */}
-      <div className="glass-card rounded-xl px-6 py-4 flex flex-wrap items-center justify-between gap-4 no-print">
+      <div className="glass-card rounded-xl px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4 no-print">
         <div>
           <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">
             Quote, Invoice &amp; Estimate Builder
@@ -293,12 +300,12 @@ export function InvoiceGeneratorTool({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleResetInvoice}
             title="Start a fresh blank invoice/estimate"
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out cursor-pointer"
+            className="flex-1 sm:flex-initial min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             New Blank
@@ -306,7 +313,7 @@ export function InvoiceGeneratorTool({
           <button
             type="button"
             onClick={handleCopySummary}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out cursor-pointer"
+            className="flex-1 sm:flex-initial min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out cursor-pointer"
           >
             {copiedSummary ? (
               <>
@@ -323,7 +330,7 @@ export function InvoiceGeneratorTool({
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out cursor-pointer"
+            className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             Download / Print PDF
@@ -331,10 +338,19 @@ export function InvoiceGeneratorTool({
         </div>
       </div>
 
+      {actionError && (
+        <div
+          role="alert"
+          className="bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/40 text-red-700 dark:text-red-200 rounded-xl px-4 py-3 text-xs no-print"
+        >
+          {actionError}
+        </div>
+      )}
+
       {/* Side-by-Side Live Document Builder */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Left: Step-by-Step Inputs */}
-        <div className="xl:col-span-6 glass-card rounded-xl p-6 space-y-6 no-print">
+        <div className="xl:col-span-6 glass-card rounded-xl p-4 sm:p-6 space-y-6 no-print">
           {/* Step 1: Type & Dates */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -347,7 +363,7 @@ export function InvoiceGeneratorTool({
                     key={t}
                     type="button"
                     onClick={() => setDocType(t)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all duration-200 ease-out cursor-pointer ${
+                    className={`min-h-[40px] sm:min-h-[32px] px-3 py-1.5 text-xs font-semibold rounded-md transition-all duration-200 ease-out cursor-pointer ${
                       docType === t
                         ? 'bg-emerald-500 text-slate-950'
                         : 'text-slate-600 dark:text-slate-300'
@@ -543,7 +559,7 @@ export function InvoiceGeneratorTool({
                       type="button"
                       onClick={() => removeItem(item.id)}
                       aria-label="Remove item"
-                      className="col-span-1 p-1.5 text-slate-400 hover:text-red-500 flex items-center justify-center rounded-lg cursor-pointer"
+                      className="col-span-1 min-h-[40px] sm:min-h-[32px] p-1.5 text-slate-400 hover:text-red-500 flex items-center justify-center rounded-lg cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -555,7 +571,7 @@ export function InvoiceGeneratorTool({
             <button
               type="button"
               onClick={() => addItem('', 0)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-lg transition-all duration-200 ease-out cursor-pointer"
+              className="min-h-[44px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-lg transition-all duration-200 ease-out cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Item / Service

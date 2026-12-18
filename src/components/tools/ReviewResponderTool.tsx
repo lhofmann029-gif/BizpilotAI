@@ -115,7 +115,7 @@ export function ReviewResponderTool({
 
   return (
     <div className="space-y-6 animate-enter">
-      <div className="glass-card rounded-xl p-6">
+      <div className="glass-card rounded-xl p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800/80">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">
@@ -137,7 +137,7 @@ export function ReviewResponderTool({
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {sampleReviews.map((sample) => (
               <button
                 key={sample.label}
@@ -148,7 +148,7 @@ export function ReviewResponderTool({
                   setReviewText(sample.text);
                   setError(null);
                 }}
-                className="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-800 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[44px] sm:min-h-[34px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-800 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Try {sample.label}
               </button>
@@ -162,13 +162,13 @@ export function ReviewResponderTool({
               <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
                 Star Rating
               </span>
-              <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#040b18]/80 border border-slate-200 dark:border-slate-800 rounded-lg w-fit">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#040b18]/80 border border-slate-200 dark:border-slate-800 rounded-lg w-fit max-w-full overflow-x-auto">
                 {[5, 4, 3, 2, 1].map((stars) => (
                   <button
                     key={stars}
                     type="button"
                     onClick={() => setRating(stars)}
-                    className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+                    className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
                       rating === stars
                         ? 'bg-emerald-500 text-slate-950 font-semibold'
                         : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -224,7 +224,7 @@ export function ReviewResponderTool({
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+              className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
             >
               {loading ? (
                 <>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Bookmark, Check, Copy } from 'lucide-react';
 import type { VaultCategory } from '../types';
+import { copyTextSafely } from '../utils/clipboard';
 
 interface CopySaveActionsProps {
   copyText: string;
@@ -28,9 +29,11 @@ export function CopySaveActions({
   const [saved, setSaved] = useState(false);
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(copyText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
+    const ok = await copyTextSafely(copyText);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    }
   };
 
   const handleSave = () => {
@@ -47,11 +50,11 @@ export function CopySaveActions({
   };
 
   return (
-    <div className="flex items-center gap-2 shrink-0">
+    <div className="flex flex-wrap items-center gap-2 shrink-0">
       <button
         type="button"
         onClick={handleCopy}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+        className="min-h-[44px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
       >
         {copied ? (
           <>
@@ -69,7 +72,7 @@ export function CopySaveActions({
       <button
         type="button"
         onClick={handleSave}
-        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
+        className={`min-h-[44px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
           saved
             ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
             : 'bg-white dark:bg-slate-900/60 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50 hover:text-emerald-700 dark:hover:text-emerald-300'

@@ -55,7 +55,7 @@ export function RefineBar({
                 }
                 onRefine(mode);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
+              className={`min-h-[44px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
                 isPro
                   ? 'bg-white dark:bg-slate-900/75 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-700/80 hover:border-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-300'
                   : 'bg-slate-100/80 dark:bg-slate-900/40 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 hover:text-emerald-700 dark:hover:text-emerald-300'

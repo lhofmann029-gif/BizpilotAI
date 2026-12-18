@@ -12,6 +12,7 @@
   body {
     font-family: var(--font-sans);
     min-height: 100%;
+    overflow-x: clip;
     touch-action: auto;
     transition: background-color 220ms ease-out, color 220ms ease-out;
   }

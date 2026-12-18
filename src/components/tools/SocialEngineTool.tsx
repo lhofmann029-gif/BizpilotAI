@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   CalendarDays,
   Check,
   Copy,
@@ -16,6 +17,7 @@ import type {
   VideoReelsResult,
 } from '../../types';
 import { generateToolOutput, refineToolOutput } from '../../utils/api';
+import { copyTextSafely } from '../../utils/clipboard';
 import { CopySaveActions } from '../CopySaveActions';
 import { RefineBar } from '../RefineBar';
 
@@ -33,7 +35,7 @@ interface SocialEngineToolProps {
   }) => boolean | void;
 }
 
-const MAX_VIDEO_BYTES = 15 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME_TYPES: Record<string, string> = {
   'video/mp4': 'video/mp4',
   'video/quicktime': 'video/quicktime',
@@ -86,6 +88,10 @@ export function SocialEngineTool({
   const [videoMimeType, setVideoMimeType] = useState<string | null>(null);
   const [videoBase64, setVideoBase64] = useState<string | null>(null);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
+  const [videoFallbackInfo, setVideoFallbackInfo] = useState<{
+    fileName: string;
+    sizeMb: string;
+  } | null>(null);
   const [videoDescription, setVideoDescription] = useState('');
   const [videoResult, setVideoResult] = useState<VideoReelsResult | null>(null);
   const [copiedHashtags, setCopiedHashtags] = useState(false);
@@ -114,6 +120,7 @@ export function SocialEngineTool({
   const handleVideoFileSelect = async (file: File | null | undefined) => {
     if (!file) return;
     setError(null);
+    setVideoFallbackInfo(null);
 
     const mime = inferVideoMime(file);
     if (!mime) {
@@ -122,9 +129,18 @@ export function SocialEngineTool({
     }
 
     if (file.size > MAX_VIDEO_BYTES) {
-      setError(
-        `Video is ${(file.size / (1024 * 1024)).toFixed(1)}MB. Please upload a clip under 15MB.`
-      );
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+      if (videoPreviewUrl) {
+        URL.revokeObjectURL(videoPreviewUrl);
+      }
+      setVideoFile(null);
+      setVideoMimeType(null);
+      setVideoBase64(null);
+      setVideoPreviewUrl(null);
+      setVideoFallbackInfo({ fileName: file.name, sizeMb });
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
       return;
     }
 
@@ -138,6 +154,7 @@ export function SocialEngineTool({
       setVideoMimeType(mime);
       setVideoBase64(b64);
       setVideoPreviewUrl(nextUrl);
+      setVideoFallbackInfo(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to process video file.');
     }
@@ -151,6 +168,7 @@ export function SocialEngineTool({
     setVideoMimeType(null);
     setVideoBase64(null);
     setVideoPreviewUrl(null);
+    setVideoFallbackInfo(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -158,11 +176,17 @@ export function SocialEngineTool({
 
   const handleGenerateVideoPack = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!videoBase64 && !videoDescription.trim()) {
+    if (!videoBase64 && !videoDescription.trim() && !videoFallbackInfo) {
       setError('Upload a short video clip or describe your video idea below first.');
       return;
     }
     if (!onBeforeGenerate()) return;
+
+    const effectiveDescription =
+      videoDescription.trim() ||
+      (videoFallbackInfo
+        ? `Mobile video clip "${videoFallbackInfo.fileName}" (${videoFallbackInfo.sizeMb} MB) showcasing ${profile.businessName.trim() || 'our business'} (${profile.industry.trim() || 'featured offering'}).`
+        : '');
 
     setLoading(true);
     setError(null);
@@ -170,7 +194,7 @@ export function SocialEngineTool({
       const data = await generateToolOutput<VideoReelsResult>('social_video', profile, {
         videoData: videoBase64,
         videoMimeType,
-        description: videoDescription,
+        description: effectiveDescription,
       });
       setVideoResult(data);
       onGenerationSuccess();
@@ -254,27 +278,33 @@ export function SocialEngineTool({
     const text = calendarResult.posts
       .map((p) => `Day ${p.day} (${p.format}): ${p.reelHook}`)
       .join('\n');
-    await navigator.clipboard.writeText(text);
-    setCopiedAll(true);
-    setTimeout(() => setCopiedAll(false), 1600);
+    const ok = await copyTextSafely(text);
+    if (ok) {
+      setCopiedAll(true);
+      setTimeout(() => setCopiedAll(false), 1600);
+    }
   };
 
   const handleCopyHashtags = async () => {
     if (!videoResult) return;
-    await navigator.clipboard.writeText(videoResult.hashtags.join(' '));
-    setCopiedHashtags(true);
-    setTimeout(() => setCopiedHashtags(false), 1600);
+    const ok = await copyTextSafely(videoResult.hashtags.join(' '));
+    if (ok) {
+      setCopiedHashtags(true);
+      setTimeout(() => setCopiedHashtags(false), 1600);
+    }
   };
 
   const handleCopyHook = async (hook: string, idx: number) => {
-    await navigator.clipboard.writeText(hook);
-    setCopiedHookIdx(idx);
-    setTimeout(() => setCopiedHookIdx(null), 1600);
+    const ok = await copyTextSafely(hook);
+    if (ok) {
+      setCopiedHookIdx(idx);
+      setTimeout(() => setCopiedHookIdx(null), 1600);
+    }
   };
 
   return (
     <div className="space-y-6 animate-enter">
-      <div className="glass-card rounded-xl p-6">
+      <div className="glass-card rounded-xl p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800/80">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">
@@ -300,14 +330,14 @@ export function SocialEngineTool({
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#040b18]/80 border border-slate-200 dark:border-slate-800 rounded-lg">
+          <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#040b18]/80 border border-slate-200 dark:border-slate-800 rounded-lg w-full sm:w-auto">
             <button
               type="button"
               onClick={() => {
                 setMode('video');
                 setError(null);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[44px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
                 mode === 'video'
                   ? 'bg-emerald-500 text-slate-950 font-semibold'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -322,7 +352,7 @@ export function SocialEngineTool({
                 setMode('calendar');
                 setError(null);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[44px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
                 mode === 'calendar'
                   ? 'bg-emerald-500 text-slate-950 font-semibold'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -381,10 +411,10 @@ export function SocialEngineTool({
                       <UploadCloud className="w-5 h-5" />
                     </div>
                     <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      Drag &amp; drop your video here, or click to browse
+                      Drag &amp; drop your video here, or tap to browse
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      Supports MP4, MOV, and WebM clips up to 15MB
+                      Direct video upload up to 10MB (.mp4, .mov, .webm). Larger clips automatically use fast text-only mode.
                     </p>
                   </div>
                 ) : (
@@ -393,6 +423,7 @@ export function SocialEngineTool({
                       <video
                         src={videoPreviewUrl}
                         controls
+                        playsInline
                         className="w-full max-h-56 rounded-lg bg-black"
                       />
                     )}
@@ -408,7 +439,7 @@ export function SocialEngineTool({
                       <button
                         type="button"
                         onClick={handleRemoveVideo}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-600 dark:text-red-300 hover:bg-red-500/15 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+                        className="min-h-[44px] sm:min-h-[34px] inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-300 hover:bg-red-500/15 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         Remove
@@ -417,8 +448,32 @@ export function SocialEngineTool({
                   </div>
                 )}
 
+                {videoFallbackInfo && (
+                  <div
+                    role="status"
+                    className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5"
+                  >
+                    <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div className="space-y-1 flex-1 min-w-0">
+                      <p className="font-semibold">
+                        Switched to fast text-only mode ({videoFallbackInfo.fileName} is {videoFallbackInfo.sizeMb} MB)
+                      </p>
+                      <p className="leading-relaxed">
+                        Mobile videos over 10MB skip heavy uploading so your browser stays fast. Describe your clip on the right or click Generate directly to build your Reels hooks &amp; captions.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setVideoFallbackInfo(null)}
+                      className="text-[11px] font-semibold underline shrink-0 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Upload a short clip under 15MB for instant AI video analysis, or describe your video below.
+                  Upload a short clip under 10MB for AI video vision analysis, or describe your video idea on the right.
                 </p>
               </div>
 
@@ -452,7 +507,7 @@ export function SocialEngineTool({
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {loading ? (
                   <>
@@ -462,7 +517,11 @@ export function SocialEngineTool({
                 ) : (
                   <>
                     <Film className="w-4 h-4" />
-                    {videoFile ? 'Analyze Video & Write Reels Pack' : 'Generate Hooks & Captions'}
+                    {videoFile
+                      ? 'Analyze Video & Write Reels Pack'
+                      : videoFallbackInfo
+                        ? 'Generate Reels Pack (Text Mode)'
+                        : 'Generate Hooks & Captions'}
                   </>
                 )}
               </button>
@@ -523,14 +582,14 @@ export function SocialEngineTool({
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-4 pt-1">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
               <span className="text-xs text-slate-500 dark:text-slate-400">
                 Pulls directly from your saved Business Setup &amp; offerings.
               </span>
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {loading ? (
                   <>

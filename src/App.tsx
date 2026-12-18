@@ -14,7 +14,6 @@ import {
   Check,
   CheckCircle2,
   ClipboardCheck,
-  Compass,
   FileText,
   Image as ImageIcon,
   Lock,
@@ -46,6 +45,7 @@ import {
   writeStorageString,
   type BizPilotBackupPayload,
 } from './utils/storage';
+import { BrandLogo } from './components/BrandLogo';
 import { CursorAuroraCanvas } from './components/CursorAuroraCanvas';
 import { BusinessProfileBar } from './components/BusinessProfileBar';
 import { SavedVault } from './components/SavedVault';
@@ -569,13 +569,13 @@ export default function App() {
 
       <div className="relative z-10 min-h-screen flex flex-col">
         {/* Top Navigation Bar */}
-        <header className="sticky top-0 z-30 bg-white/80 dark:bg-[#040b18]/75 backdrop-blur-md border-b border-slate-200 dark:border-emerald-500/15 px-4 lg:px-6 h-16 flex items-center justify-between gap-4 transition-colors duration-200 ease-out no-print">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-30 bg-white/85 dark:bg-[#040b18]/80 backdrop-blur-md border-b border-slate-200 dark:border-emerald-500/15 px-3 sm:px-4 lg:px-6 py-2 min-h-16 flex items-center justify-between gap-2 sm:gap-4 transition-colors duration-200 ease-out no-print">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label="Toggle workspace navigation"
-              className="lg:hidden p-2 -ml-1 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 rounded-lg transition-all duration-200 ease-out cursor-pointer"
+              className="lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center -ml-1 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 rounded-lg transition-all duration-200 ease-out cursor-pointer shrink-0"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -586,12 +586,13 @@ export default function App() {
                 e.preventDefault();
                 selectTool('social');
               }}
-              className="flex items-center gap-2.5 whitespace-nowrap shrink-0"
+              className="flex items-center gap-2 sm:gap-2.5 whitespace-nowrap shrink-0 group min-h-[44px]"
             >
-              <span className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                <Compass className="w-4 h-4" />
-              </span>
-              <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50">
+              <BrandLogo
+                sizeClass="w-9 h-9 sm:w-10 sm:h-10"
+                className="group-hover:shadow-[0_0_20px_rgba(52,211,153,0.45)] transition-all duration-200 ease-out"
+              />
+              <span className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50">
                 BizPilot AI
               </span>
             </a>
@@ -637,7 +638,7 @@ export default function App() {
             </button>
           </nav>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {/* Subtle Saved Locally Indicator */}
             <span
               aria-live="polite"
@@ -653,26 +654,25 @@ export default function App() {
             </span>
 
             {isPro ? (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[44px] sm:min-h-[36px] rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span className="hidden sm:inline">BizPilot Plus Active (Unlimited)</span>
-                <span className="sm:hidden">Plus Active</span>
+                <span className="sm:hidden">Plus</span>
               </div>
             ) : (
               <>
                 <span className="hidden md:inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/70 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 tabular-nums">
                   Free Plan: {creditsRemaining} / {MONTHLY_FREE_CREDITS} Monthly Credits Left
                 </span>
-                <a
-                  href={STRIPE_PAYMENT_LINK}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0"
+                <button
+                  type="button"
+                  onClick={() => openPlusUpgradeModal()}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 min-h-[44px] sm:min-h-[38px] text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden sm:inline">Upgrade to BizPilot Plus — $10/month</span>
-                  <span className="sm:hidden">Plus ($10/mo)</span>
-                </a>
+                  <span className="sm:hidden">Plus ($10)</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => openPlusUpgradeModal()}
@@ -689,7 +689,7 @@ export default function App() {
               onClick={() => setSettingsOpen(true)}
               aria-label="Open workspace settings"
               title="Settings (Theme, Cursor & Backup)"
-              className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900/80 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/70 transition-all duration-200 ease-out cursor-pointer"
+              className="min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] inline-flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900/80 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/70 transition-all duration-200 ease-out cursor-pointer shrink-0"
             >
               <Settings className="w-4 h-4" />
             </button>
@@ -891,13 +891,17 @@ export default function App() {
               <div className="relative w-72 max-w-[85vw] bg-white/95 dark:bg-[#061124]/95 backdrop-blur-md h-full border-r border-slate-200 dark:border-emerald-500/20 p-4 flex flex-col justify-between overflow-y-auto">
                 <div className="space-y-4">
                   <div className="flex items-center justify-between px-2 pb-3 border-b border-slate-200 dark:border-slate-800">
-                    <span className="font-display font-bold text-slate-900 dark:text-slate-50">
-                      BizPilot AI
-                    </span>
+                    <div className="flex items-center gap-2.5">
+                      <BrandLogo sizeClass="w-9 h-9" />
+                      <span className="font-display font-bold text-slate-900 dark:text-slate-50">
+                        BizPilot AI
+                      </span>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setMobileMenuOpen(false)}
-                      className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white"
+                      aria-label="Close navigation menu"
+                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white rounded-lg"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -912,7 +916,7 @@ export default function App() {
                           key={item.id}
                           type="button"
                           onClick={() => selectTool(item.id)}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-left text-sm font-semibold transition-all duration-200 ease-out ${
+                          className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-left text-sm font-semibold transition-all duration-200 ease-out ${
                             active
                               ? 'bg-emerald-500/15 text-slate-950 dark:text-white border border-emerald-500/40'
                               : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
@@ -938,7 +942,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => selectTool('vault')}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left text-sm font-semibold transition-all duration-200 ease-out ${
+                      className={`w-full min-h-[44px] flex items-center justify-between px-3 py-2.5 rounded-lg text-left text-sm font-semibold transition-all duration-200 ease-out ${
                         activeTool === 'vault'
                           ? 'bg-emerald-500/15 text-slate-950 dark:text-white border border-emerald-500/40'
                           : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
@@ -1019,18 +1023,21 @@ export default function App() {
             {/* Primary Workspace Positioning Banner (Always renders single H1 for SEO & clarity) */}
             <section
               aria-labelledby="workspace-hero-heading"
-              className={`glass-card rounded-2xl px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6 no-print animate-enter ${
-                isPro ? 'py-5 lg:px-7' : 'py-7 lg:px-8 lg:py-8'
+              className={`glass-card rounded-2xl px-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6 no-print animate-enter ${
+                isPro ? 'py-5 lg:px-7' : 'py-6 sm:py-7 lg:px-8 lg:py-8'
               }`}
             >
-              <div className="max-w-2xl space-y-2">
-                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                  BizPilot AI — All-in-One Local Business AI Command Center
-                </p>
+              <div className="max-w-2xl space-y-2.5">
+                <div className="flex items-center gap-3">
+                  <BrandLogo sizeClass="w-9 h-9 sm:w-10 sm:h-10" />
+                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    BizPilot AI — All-in-One Local Business AI Command Center
+                  </p>
+                </div>
                 <h1
                   id="workspace-hero-heading"
                   className={`font-bold tracking-tight leading-tight text-slate-900 dark:text-slate-50 text-balance ${
-                    isPro ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
+                    isPro ? 'text-xl sm:text-2xl' : 'text-xl sm:text-3xl'
                   }`}
                 >
                   BizPilot AI — All-in-One AI Workspace for Small Business Owners
@@ -1053,25 +1060,25 @@ export default function App() {
               </div>
 
               {isPro ? (
-                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0 self-start lg:self-center">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <div className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0 self-start lg:self-center">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>BizPilot Plus Active · Unlimited Credits</span>
                 </div>
               ) : (
-                <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-2.5 shrink-0">
+                <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2.5 shrink-0 w-full lg:w-auto">
                   <a
                     href={STRIPE_PAYMENT_LINK}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <Sparkles className="w-4 h-4" />
+                    <Sparkles className="w-4 h-4 shrink-0" />
                     Upgrade to BizPilot Plus — $10/month
                   </a>
                   <button
                     type="button"
                     onClick={() => openPlusUpgradeModal()}
-                    className="text-xs text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center text-xs text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
                   >
                     Already subscribed? Enter Access Code
                   </button>
@@ -1080,7 +1087,10 @@ export default function App() {
             </section>
 
             {/* Mobile Quick Tool Selector Strip */}
-            <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto pb-1 no-print">
+            <nav
+              aria-label="Mobile quick tool selector"
+              className="lg:hidden flex items-center gap-2 overflow-x-auto pb-2 no-print"
+            >
               {TOOL_NAV_ITEMS.map((item) => {
                 const active = activeTool === item.id;
                 return (
@@ -1088,13 +1098,13 @@ export default function App() {
                     key={item.id}
                     type="button"
                     onClick={() => selectTool(item.id)}
-                    className={`inline-flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-all duration-200 ease-out cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3.5 min-h-[44px] text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-all duration-200 ease-out cursor-pointer ${
                       active
                         ? 'bg-emerald-400 text-slate-950 border-emerald-400 font-semibold'
-                        : 'bg-white/80 dark:bg-slate-900/75 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700/80'
+                        : 'bg-white/85 dark:bg-slate-900/75 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700/80'
                     }`}
                   >
-                    {item.plusOnly && !isPro && <Lock className="w-3 h-3" />}
+                    {item.plusOnly && !isPro && <Lock className="w-3 h-3 shrink-0" />}
                     <span>{item.shortLabel}</span>
                   </button>
                 );
@@ -1102,19 +1112,19 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => selectTool('vault')}
-                className={`px-3 py-2 text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-all duration-200 ease-out cursor-pointer tabular-nums ${
+                className={`px-3.5 min-h-[44px] text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-all duration-200 ease-out cursor-pointer tabular-nums ${
                   activeTool === 'vault'
                     ? 'bg-emerald-400 text-slate-950 border-emerald-400 font-semibold'
-                    : 'bg-white/80 dark:bg-slate-900/75 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700/80'
+                    : 'bg-white/85 dark:bg-slate-900/75 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700/80'
                 }`}
               >
                 Vault ({vaultItems.length})
               </button>
-            </div>
+            </nav>
 
             {/* Business Setup Prompt Banner when Business Details are Blank */}
             {isSetupIncomplete && (
-              <div className="glass-card rounded-xl px-5 py-4 border-emerald-500/45 bg-emerald-500/10 flex flex-wrap items-center justify-between gap-4 no-print animate-enter">
+              <div className="glass-card rounded-xl px-4 sm:px-5 py-4 border-emerald-500/45 bg-emerald-500/10 flex flex-wrap items-center justify-between gap-4 no-print animate-enter">
                 <div className="flex items-start gap-3">
                   <AlertCircle className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <div>
@@ -1129,7 +1139,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSetupOpenSignal((prev) => prev + 1)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] sm:min-h-[38px] text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>Enter Business Details</span>
                   <ArrowDown className="w-3.5 h-3.5" />
@@ -1283,7 +1293,16 @@ export default function App() {
               aria-labelledby="seo-overview-heading"
               className="pt-8 mt-4 border-t border-slate-200 dark:border-emerald-500/15 space-y-6 no-print"
             >
-              <div className="space-y-2 max-w-3xl">
+              <div className="space-y-3 max-w-3xl">
+                <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-slate-100/80 dark:bg-[#061226]/80 border border-slate-200 dark:border-emerald-500/25">
+                  <BrandLogo sizeClass="w-8 h-8" />
+                  <span className="font-display text-xs font-bold tracking-tight text-slate-900 dark:text-slate-50">
+                    BizPilot AI
+                  </span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    · Local Business AI Command Center
+                  </span>
+                </div>
                 <h2
                   id="seo-overview-heading"
                   className="text-lg font-bold text-slate-900 dark:text-slate-50"

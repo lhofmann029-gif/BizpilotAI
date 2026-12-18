@@ -219,7 +219,7 @@ export function PricingStrategistTool({
   return (
     <div className="space-y-6 animate-enter">
       {/* Section 1: Interactive Profit & Margin Calculator (100% Free, Zero Credits) */}
-      <div className="glass-card rounded-xl p-6 space-y-6">
+      <div className="glass-card rounded-xl p-4 sm:p-6 space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800/80">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">
@@ -258,7 +258,7 @@ export function PricingStrategistTool({
                         key={item}
                         type="button"
                         onClick={() => setServiceName(item)}
-                        className="px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-800 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700 rounded transition-all duration-200 ease-out cursor-pointer"
+                        className="min-h-[36px] sm:min-h-[28px] px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-800 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700 rounded transition-all duration-200 ease-out cursor-pointer"
                       >
                         {item}
                       </button>
@@ -493,7 +493,7 @@ export function PricingStrategistTool({
             type="button"
             disabled={loading}
             onClick={handleGenerateStrategy}
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+            className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
           >
             {loading ? (
               <>

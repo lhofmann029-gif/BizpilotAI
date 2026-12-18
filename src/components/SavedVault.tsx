@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Bookmark, Check, Copy, Download, Search, Trash2 } from 'lucide-react';
 import type { SavedVaultItem, ToolId, VaultCategory } from '../types';
+import { copyTextSafely } from '../utils/clipboard';
 
 interface SavedVaultProps {
   items: SavedVaultItem[];
@@ -44,9 +45,11 @@ export function SavedVault({
   }, [items, selectedCategory, searchQuery]);
 
   const handleCopy = async (item: SavedVaultItem) => {
-    await navigator.clipboard.writeText(item.content);
-    setCopiedId(item.id);
-    setTimeout(() => setCopiedId(null), 1600);
+    const ok = await copyTextSafely(item.content);
+    if (ok) {
+      setCopiedId(item.id);
+      setTimeout(() => setCopiedId(null), 1600);
+    }
   };
 
   const handleExportMarkdown = () => {
@@ -111,7 +114,7 @@ export function SavedVault({
                   key={category}
                   type="button"
                   onClick={() => setSelectedCategory(category)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
                     active
                       ? 'bg-emerald-500 text-slate-950 font-semibold'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
