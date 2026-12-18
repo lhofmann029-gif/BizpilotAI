@@ -19,7 +19,7 @@ export const SAVED_EVENT_NAME = 'bizpilot:saved';
 
 export interface FlyerDraft {
   format: 'post' | 'story' | 'flyer';
-  template: 'split' | 'luxury' | 'poster';
+  template: 'editorial' | 'brutalist' | 'glass' | 'arch' | 'split' | 'luxury' | 'poster';
   presetId: string;
   badgeText: string;
   headline: string;
@@ -29,6 +29,7 @@ export interface FlyerDraft {
   footerContact: string;
   photoDataUrl?: string | null;
   photoName?: string | null;
+  artworkSeed?: number;
 }
 
 export interface InvoiceDraftItem {
