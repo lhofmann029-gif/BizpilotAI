@@ -49,6 +49,7 @@ async function callGeminiWithRetry(
     input: InteractionInput;
     systemInstruction: string;
     schema: Record<string, unknown>;
+    thinkingLevel?: 'low' | 'medium' | 'high';
   }
 ): Promise<string> {
   const maxAttempts = 3;
@@ -60,6 +61,9 @@ async function callGeminiWithRetry(
         model: 'gemini-4-hydrogen',
         input: params.input,
         system_instruction: params.systemInstruction,
+        generation_config: {
+          thinking_level: params.thinkingLevel ?? 'low',
+        },
         store: false,
         response_format: {
           type: 'text',
@@ -109,16 +113,49 @@ function parseGeminiJson(rawText: string): unknown {
   }
 }
 
+function normalizeServerProfile(raw?: Partial<BusinessProfile> | null): BusinessProfile {
+  const validTones = new Set(['Friendly', 'Luxury', 'Bold', 'Professional']);
+  const tone =
+    typeof raw?.brandTone === 'string' && validTones.has(raw.brandTone)
+      ? (raw.brandTone as BusinessProfile['brandTone'])
+      : 'Friendly';
+  return {
+    businessName: String(raw?.businessName ?? '').trim() || 'our local business',
+    industry: String(raw?.industry ?? '').trim() || 'Local Service Business',
+    location: String(raw?.location ?? '').trim() || 'Local Service Area',
+    servicesAndPricing: String(raw?.servicesAndPricing ?? '').trim() || 'Core services',
+    brandTone: tone,
+  };
+}
+
 async function startServer() {
   const app = express();
   // Allow up to 25MB JSON payloads to accommodate base64-encoded video clips up to 15MB
   app.use(express.json({ limit: '25mb' }));
 
+  app.use(
+    (
+      err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (err && typeof err === 'object' && 'status' in err) {
+        const httpErr = err as { status?: number; message?: string };
+        res.status(httpErr.status || 400).json({
+          error: httpErr.message || 'Invalid JSON request body.',
+        });
+        return;
+      }
+      next(err);
+    }
+  );
+
   app.post('/api/generate', async (req, res) => {
     try {
-      const body = req.body as {
+      const body = (req.body ?? {}) as {
         tool?: string;
-        profile?: BusinessProfile;
+        profile?: Partial<BusinessProfile>;
         payload?: Record<string, unknown>;
       };
 
@@ -127,15 +164,8 @@ async function startServer() {
         return;
       }
 
-      const profile: BusinessProfile = body.profile ?? {
-        businessName: 'Local Business',
-        industry: 'Local Service Business',
-        location: 'United States',
-        servicesAndPricing: 'Core services',
-        brandTone: 'Friendly',
-      };
-
-      const payload = body.payload ?? {};
+      const profile = normalizeServerProfile(body.profile);
+      const payload = body.payload && typeof body.payload === 'object' ? body.payload : {};
       const ai = getGeminiClient();
       const promptConfig = buildToolPrompt(body.tool as ApiToolKey, profile, payload);
 
@@ -178,6 +208,7 @@ async function startServer() {
         input,
         systemInstruction: promptConfig.systemInstruction,
         schema: promptConfig.schema,
+        thinkingLevel: body.tool === 'social' && payload.duration === '30' ? 'medium' : 'low',
       });
 
       const parsed = parseGeminiJson(rawJson);
@@ -225,9 +256,9 @@ async function startServer() {
 
   app.post('/api/refine', async (req, res) => {
     try {
-      const body = req.body as {
+      const body = (req.body ?? {}) as {
         tool?: string;
-        profile?: BusinessProfile;
+        profile?: Partial<BusinessProfile>;
         currentResult?: unknown;
         refineMode?: string;
       };
@@ -248,13 +279,7 @@ async function startServer() {
         return;
       }
 
-      const profile: BusinessProfile = body.profile ?? {
-        businessName: 'Local Business',
-        industry: 'Local Service Business',
-        location: 'United States',
-        servicesAndPricing: 'Core services',
-        brandTone: 'Friendly',
-      };
+      const profile = normalizeServerProfile(body.profile);
 
       const ai = getGeminiClient();
       const promptConfig = buildRefinePrompt(
@@ -268,6 +293,7 @@ async function startServer() {
         input: promptConfig.userPrompt,
         systemInstruction: promptConfig.systemInstruction,
         schema: promptConfig.schema,
+        thinkingLevel: 'low',
       });
 
       const parsed = parseGeminiJson(rawJson);

@@ -203,19 +203,24 @@ export function LocalPromoQrTool({
       return;
     }
 
-    const businessLabel = profile.businessName.trim() || 'our local business';
+    const businessLabel = String(profile?.businessName ?? '').trim() || 'our local business';
     const effectiveProfile: BusinessProfile = {
-      ...profile,
       businessName: businessLabel,
+      industry: String(profile?.industry ?? '').trim() || 'Local Business',
+      location: String(profile?.location ?? '').trim() || 'Local Service Area',
+      servicesAndPricing:
+        String(profile?.servicesAndPricing ?? '').trim() || 'Core local services',
+      brandTone: profile?.brandTone || 'Friendly',
     };
+    const selectedGoal = String(campaignGoal || CAMPAIGN_GOALS[0]).trim() || CAMPAIGN_GOALS[0];
     const effectiveOfferDetail =
-      offerDetail.trim() ||
+      String(offerDetail ?? '').trim() ||
       `a special limited-time welcome offer for new local customers at ${businessLabel}`;
 
     setLoading(true);
     try {
       const raw = await generateToolOutput<LocalPromoResult>('ads', effectiveProfile, {
-        campaignGoal: campaignGoal || CAMPAIGN_GOALS[0],
+        campaignGoal: selectedGoal,
         offerDetail: effectiveOfferDetail,
       });
       const normalized = normalizePromoResult(raw);
@@ -225,11 +230,11 @@ export function LocalPromoQrTool({
         resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 60);
     } catch (err) {
-      setError(
-        err instanceof Error
+      const msg =
+        err instanceof Error && err.message
           ? err.message
-          : 'Unable to generate your promo campaign right now. Please try again.'
-      );
+          : String(err || 'Unable to generate your promo campaign right now. Please try again.');
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -246,8 +251,12 @@ export function LocalPromoQrTool({
     setError(null);
     try {
       const effectiveProfile: BusinessProfile = {
-        ...profile,
-        businessName: profile.businessName.trim() || 'our local business',
+        businessName: String(profile?.businessName ?? '').trim() || 'our local business',
+        industry: String(profile?.industry ?? '').trim() || 'Local Business',
+        location: String(profile?.location ?? '').trim() || 'Local Service Area',
+        servicesAndPricing:
+          String(profile?.servicesAndPricing ?? '').trim() || 'Core local services',
+        brandTone: profile?.brandTone || 'Friendly',
       };
       const updated = await refineToolOutput<LocalPromoResult>(
         'ads',
@@ -257,7 +266,7 @@ export function LocalPromoQrTool({
       );
       setResult(normalizePromoResult(updated));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Refinement failed.');
+      setError(err instanceof Error && err.message ? err.message : String(err || 'Refinement failed.'));
     } finally {
       setRefiningMode(null);
     }
@@ -303,8 +312,10 @@ export function LocalPromoQrTool({
     }
   };
 
-  const bizDisplay = profile.businessName.trim() || 'our local business';
-  const firstOfferHint = profile.servicesAndPricing
+  const bizDisplay = String(profile?.businessName ?? '').trim() || 'our local business';
+  const safeLocation = String(profile?.location ?? '').trim();
+  const safeTone = profile?.brandTone || 'Friendly';
+  const firstOfferHint = String(profile?.servicesAndPricing ?? '')
     .split(',')[0]
     ?.replace(/\([^)]*\)/g, '')
     .trim();
@@ -324,18 +335,18 @@ export function LocalPromoQrTool({
               <span className="font-medium text-emerald-700 dark:text-emerald-300">
                 {bizDisplay}
               </span>
-              {profile.location.trim() && (
+              {safeLocation && (
                 <>
                   <span className="mx-1.5 text-slate-400 dark:text-slate-500" aria-hidden="true">
                     ·
                   </span>
-                  <span>{profile.location}</span>
+                  <span>{safeLocation}</span>
                 </>
               )}
               <span className="mx-1.5 text-slate-400 dark:text-slate-500" aria-hidden="true">
                 ·
               </span>
-              <span>{profile.brandTone} voice</span>
+              <span>{safeTone} voice</span>
             </p>
           </div>
 
