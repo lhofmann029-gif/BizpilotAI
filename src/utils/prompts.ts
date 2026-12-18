@@ -1,4 +1,4 @@
-import type { BusinessProfile } from '../src/types.ts';
+import type { BusinessProfile, RefineMode } from '../types';
 
 export type ApiToolKey =
   | 'social'
@@ -21,16 +21,17 @@ function buildStrictBusinessLock(profile: BusinessProfile): string {
   const name = String(profile?.businessName || '').trim() || 'our local business';
   const industry = String(profile?.industry || '').trim() || 'local business';
   const city = String(profile?.location || '').trim() || 'their local service area';
-  return `You are the dedicated AI assistant exclusively for ${name}, a ${industry} located in ${city}. Never mention, invent, or reference any other business name, industry, or unrelated services. Strictly use only ${name}'s services, pricing, location (${city}), and ${profile.brandTone || 'Friendly'} brand voice.`;
+  const tone = String(profile?.brandTone || 'Friendly').trim() || 'Friendly';
+  return `You are the dedicated AI assistant exclusively for ${name}, a ${industry} located in ${city}. Never mention, invent, or reference any other business name, industry, or unrelated services. Strictly use only ${name}'s services, pricing, location (${city}), and ${tone} brand voice.`;
 }
 
 function formatProfileBlock(profile: BusinessProfile): string {
   return [
-    `Business Name: ${profile.businessName || 'Not provided'}`,
-    `What Business Does / Industry: ${profile.industry || 'Not provided'}`,
-    `City / Location: ${profile.location || 'Not provided'}`,
-    `Main Products or Services: ${profile.servicesAndPricing || 'Core offerings'}`,
-    `Brand Voice: ${profile.brandTone || 'Friendly'}`,
+    `Business Name: ${String(profile?.businessName || '').trim() || 'Not provided'}`,
+    `What Business Does / Industry: ${String(profile?.industry || '').trim() || 'Not provided'}`,
+    `City / Location: ${String(profile?.location || '').trim() || 'Not provided'}`,
+    `Main Products or Services: ${String(profile?.servicesAndPricing || '').trim() || 'Core offerings'}`,
+    `Brand Voice: ${String(profile?.brandTone || 'Friendly').trim() || 'Friendly'}`,
   ].join('\n');
 }
 
@@ -41,6 +42,9 @@ export function buildToolPrompt(
 ): ToolPromptConfig {
   const profileContext = formatProfileBlock(profile);
   const businessLock = buildStrictBusinessLock(profile);
+  const safeLocation = String(profile?.location || '').trim() || 'their local service area';
+  const safeIndustry = String(profile?.industry || '').trim() || 'local business';
+  const safeTone = String(profile?.brandTone || 'Friendly').trim() || 'Friendly';
 
   const finalize = (config: ToolPromptConfig): ToolPromptConfig => ({
     ...config,
@@ -59,8 +63,11 @@ export function buildToolPrompt(
             ? 'Watch and analyze the attached short video clip for this business:'
             : 'Based on the video description below, craft a short-form Reels/TikTok launch pack for this business:'
         }\n\n${profileContext}\n\nOwner's Video Description / Notes: ${
-          description || (hasVideo ? 'Analyze the visual content in the uploaded video clip.' : 'Showcase our core service and results.')
-        }\n\nRequirements:\n- First summarize what is visible in the video (or recommended visual framing if text-only) in 1–2 specific sentences.\n- Provide exactly 5 scroll-stopping on-screen text hooks (short, punchy lines meant to appear in the first 2 seconds of the Reel/TikTok).\n- Provide exactly 3 ready-to-paste Instagram/TikTok captions with distinct angles (e.g., Story/Relatable, Educational/Value, Direct Offer) matched to the ${profile.brandTone} brand voice.\n- Provide 8–12 niche + local hashtags tailored to ${profile.location} and ${profile.industry} (all starting with #).\n- Provide 1 clear, tailored Call-To-Action (CTA) that drives local DMs, bookings, or calls.`,
+          description ||
+          (hasVideo
+            ? 'Analyze the visual content in the uploaded video clip.'
+            : 'Showcase our core service and results.')
+        }\n\nRequirements:\n- First summarize what is visible in the video (or recommended visual framing if text-only) in 1–2 specific sentences.\n- Provide exactly 5 scroll-stopping on-screen text hooks (short, punchy lines meant to appear in the first 2 seconds of the Reel/TikTok).\n- Provide exactly 3 ready-to-paste Instagram/TikTok captions with distinct angles (e.g., Story/Relatable, Educational/Value, Direct Offer) matched to the ${safeTone} brand voice.\n- Provide 8–12 niche + local hashtags tailored to ${safeLocation} and ${safeIndustry} (all starting with #).\n- Provide 1 clear, tailored Call-To-Action (CTA) that drives local DMs, bookings, or calls.`,
         schema: {
           type: 'object',
           properties: {
@@ -78,8 +85,14 @@ export function buildToolPrompt(
               items: {
                 type: 'object',
                 properties: {
-                  style: { type: 'string', description: 'e.g. Relatable Story, Value Tip, Direct Booking' },
-                  caption: { type: 'string', description: 'Ready-to-paste Instagram/TikTok caption' },
+                  style: {
+                    type: 'string',
+                    description: 'e.g. Relatable Story, Value Tip, Direct Booking',
+                  },
+                  caption: {
+                    type: 'string',
+                    description: 'Ready-to-paste Instagram/TikTok caption',
+                  },
                 },
                 required: ['style', 'caption'],
               },
@@ -111,7 +124,7 @@ export function buildToolPrompt(
       return finalize({
         systemInstruction:
           'You are an elite social media strategist and copywriter. You write scroll-stopping Instagram Reels hooks, high-converting captions, local hashtags, and neighborhood promotion ideas tailored specifically to the saved business setup, city/service area, services, pricing, and brand voice. Never use generic filler or invent unrelated examples.',
-        userPrompt: `Create a complete ${duration}-day social media content calendar for this business:\n\n${profileContext}\n\nCampaign Focus / Notes: ${focus || 'Balanced mix of authority, behind-the-scenes, social proof, and booking offers'}\n\nRequirements:\n- Generate exactly ${duration} daily posts (Day 1 through Day ${duration}).\n- Keep each caption punchy, ready to copy-paste, and matched to the ${profile.brandTone} brand voice.\n- Include local city references (${profile.location}) and real services/pricing where helpful.\n- Provide 5–7 relevant local + niche hashtags per post (formatted with #).`,
+        userPrompt: `Create a complete ${duration}-day social media content calendar for this business:\n\n${profileContext}\n\nCampaign Focus / Notes: ${focus || 'Balanced mix of authority, behind-the-scenes, social proof, and booking offers'}\n\nRequirements:\n- Generate exactly ${duration} daily posts (Day 1 through Day ${duration}).\n- Keep each caption punchy, ready to copy-paste, and matched to the ${safeTone} brand voice.\n- Include local city references (${safeLocation}) and real services/pricing where helpful.\n- Provide 5–7 relevant local + niche hashtags per post (formatted with #).`,
         schema: {
           type: 'object',
           properties: {
@@ -125,14 +138,37 @@ export function buildToolPrompt(
                 type: 'object',
                 properties: {
                   day: { type: 'integer' },
-                  theme: { type: 'string', description: 'e.g. Behind the Scenes, Client Transformation, Local Offer' },
-                  format: { type: 'string', description: 'e.g. Instagram Reel, Carousel, Story Sequence, Local Post' },
-                  reelHook: { type: 'string', description: 'Opening 3-second spoken or on-screen hook' },
-                  caption: { type: 'string', description: 'Ready-to-post caption with clear CTA' },
+                  theme: {
+                    type: 'string',
+                    description: 'e.g. Behind the Scenes, Client Transformation, Local Offer',
+                  },
+                  format: {
+                    type: 'string',
+                    description: 'e.g. Instagram Reel, Carousel, Story Sequence, Local Post',
+                  },
+                  reelHook: {
+                    type: 'string',
+                    description: 'Opening 3-second spoken or on-screen hook',
+                  },
+                  caption: {
+                    type: 'string',
+                    description: 'Ready-to-post caption with clear CTA',
+                  },
                   hashtags: { type: 'array', items: { type: 'string' } },
-                  localPromoIdea: { type: 'string', description: 'Actionable local tie-in or micro-offer idea' },
+                  localPromoIdea: {
+                    type: 'string',
+                    description: 'Actionable local tie-in or micro-offer idea',
+                  },
                 },
-                required: ['day', 'theme', 'format', 'reelHook', 'caption', 'hashtags', 'localPromoIdea'],
+                required: [
+                  'day',
+                  'theme',
+                  'format',
+                  'reelHook',
+                  'caption',
+                  'hashtags',
+                  'localPromoIdea',
+                ],
               },
             },
           },
@@ -148,7 +184,7 @@ export function buildToolPrompt(
       return finalize({
         systemInstruction:
           'You are a Google Business Profile reputation and local SEO specialist. You craft authentic, thoughtful review replies that protect brand reputation, delight customers, and naturally reinforce local search keywords without sounding robotic.',
-        userPrompt: `Write 3 tailored Google Business Profile review replies for this business:\n\n${profileContext}\n\nCustomer Rating: ${rating} out of 5 stars\nReviewer Name: ${reviewerName || 'Valued Client'}\nCustomer Review:\n"""\n${reviewText}\n"""\n\nRequirements:\nProvide exactly 3 responses:\n1. "Short & Gracious" (2-3 crisp sentences, warm and quick to read)\n2. "Warm & Personal" (thoughtful, empathetic, addresses specifics from their review in the ${profile.brandTone} voice)\n3. "SEO-Boosted" (naturally weaves in Business Name, ${profile.location}, and 1-2 relevant services without keyword stuffing; if the review is negative/low-star, remains de-escalating, accountable, and invites offline resolution while still mentioning the business name and care standards).`,
+        userPrompt: `Write 3 tailored Google Business Profile review replies for this business:\n\n${profileContext}\n\nCustomer Rating: ${rating} out of 5 stars\nReviewer Name: ${reviewerName || 'Valued Client'}\nCustomer Review:\n"""\n${reviewText}\n"""\n\nRequirements:\nProvide exactly 3 responses:\n1. "Short & Gracious" (2-3 crisp sentences, warm and quick to read)\n2. "Warm & Personal" (thoughtful, empathetic, addresses specifics from their review in the ${safeTone} voice)\n3. "SEO-Boosted" (naturally weaves in Business Name, ${safeLocation}, and 1-2 relevant services without keyword stuffing; if the review is negative/low-star, remains de-escalating, accountable, and invites offline resolution while still mentioning the business name and care standards).`,
         schema: {
           type: 'object',
           properties: {
@@ -181,20 +217,29 @@ export function buildToolPrompt(
       return finalize({
         systemInstruction:
           'You are a high-converting local service sales & retention copywriter. You write natural, non-pushy SMS, Email, and DM follow-up sequences that recover lost revenue, reduce no-shows, and reactivate past clients.',
-        userPrompt: `Create a complete multi-channel follow-up sequence for this business:\n\n${profileContext}\n\nFollow-Up Scenario: ${scenario}\nSpecific Context / Lead Details: ${leadDetails || 'Standard prospect inquiring about core services'}\n\nRequirements:\n- Include 5 sequential touchpoints mixing SMS, Email, and Instagram/Facebook DM.\n- Use placeholders like [First Name] where appropriate.\n- Keep SMS messages under 320 characters so they feel human and readable.\n- Match the ${profile.brandTone} brand voice and reference real services/location naturally.`,
+        userPrompt: `Create a complete multi-channel follow-up sequence for this business:\n\n${profileContext}\n\nFollow-Up Scenario: ${scenario}\nSpecific Context / Lead Details: ${leadDetails || 'Standard prospect inquiring about core services'}\n\nRequirements:\n- Include 5 sequential touchpoints mixing SMS, Email, and Instagram/Facebook DM.\n- Use placeholders like [First Name] where appropriate.\n- Keep SMS messages under 320 characters so they feel human and readable.\n- Match the ${safeTone} brand voice and reference real services/location naturally.`,
         schema: {
           type: 'object',
           properties: {
             sequenceTitle: { type: 'string' },
-            strategyNote: { type: 'string', description: '1-2 sentences explaining the cadence and psychology.' },
+            strategyNote: {
+              type: 'string',
+              description: '1-2 sentences explaining the cadence and psychology.',
+            },
             touchpoints: {
               type: 'array',
               items: {
                 type: 'object',
                 properties: {
-                  timing: { type: 'string', description: 'e.g. Same Day (Within 2 Hours), Day 2, Day 5' },
+                  timing: {
+                    type: 'string',
+                    description: 'e.g. Same Day (Within 2 Hours), Day 2, Day 5',
+                  },
                   channel: { type: 'string', description: 'SMS | Email | DM' },
-                  subject: { type: 'string', description: 'Email subject line or empty string for SMS/DM' },
+                  subject: {
+                    type: 'string',
+                    description: 'Email subject line or empty string for SMS/DM',
+                  },
                   message: { type: 'string', description: 'Full copy-pasteable message' },
                   goal: { type: 'string', description: 'What this specific touchpoint accomplishes' },
                 },
@@ -216,7 +261,7 @@ export function buildToolPrompt(
       return finalize({
         systemInstruction:
           'You are a direct-response local promotion strategist. Return plain text only (no JSON, no code fences, no markdown backticks) using the exact section tags requested.',
-        userPrompt: `Build a Local Promo Campaign strictly for ${businessLabel}:\n\n${profileContext}\n\nCampaign Goal: ${campaignGoal}\nOffer Detail: ${offerDetail}\n\nFormat your reply as plain text with these exact 6 section markers on their own lines:\n\n[HEADLINE]\n(Attention-grabbing Facebook/Instagram headline referencing the offer and ${profile.location || 'local customers'})\n\n[BODY]\n(Persuasive social ad body matched to the ${profile.brandTone || 'Friendly'} brand voice and referencing real offerings)\n\n[CTA]\n(Short clear call-to-action phrase, e.g. Scan or Tap to Claim Now)\n\n[VIP_SUBJECT]\n(Short 4-7 word VIP email/text subject line)\n\n[VIP_MESSAGE]\n(EXACTLY 3 clear sentences written for past customers to redeem this VIP offer)\n\n[WINDOW_SIGN]\n(Punchy 3-6 word counter card or storefront window sign headline)`,
+        userPrompt: `Build a Local Promo Campaign strictly for ${businessLabel}:\n\n${profileContext}\n\nCampaign Goal: ${campaignGoal}\nOffer Detail: ${offerDetail}\n\nFormat your reply as plain text with these exact 6 section markers on their own lines:\n\n[HEADLINE]\n(Attention-grabbing Facebook/Instagram headline referencing the offer and ${safeLocation})\n\n[BODY]\n(Persuasive social ad body matched to the ${safeTone} brand voice and referencing real offerings)\n\n[CTA]\n(Short clear call-to-action phrase, e.g. Scan or Tap to Claim Now)\n\n[VIP_SUBJECT]\n(Short 4-7 word VIP email/text subject line)\n\n[VIP_MESSAGE]\n(EXACTLY 3 clear sentences written for past customers to redeem this VIP offer)\n\n[WINDOW_SIGN]\n(Punchy 3-6 word counter card or storefront window sign headline)`,
         schema: {
           type: 'object',
           properties: {
@@ -256,7 +301,10 @@ export function buildToolPrompt(
           properties: {
             title: { type: 'string' },
             purpose: { type: 'string' },
-            roleOwner: { type: 'string', description: 'e.g. Front Desk Coordinator, Lead Technician, All Staff' },
+            roleOwner: {
+              type: 'string',
+              description: 'e.g. Front Desk Coordinator, Lead Technician, All Staff',
+            },
             estimatedTime: { type: 'string', description: 'e.g. 15 mins daily, 3 mins per call' },
             checklist: {
               type: 'array',
@@ -284,7 +332,15 @@ export function buildToolPrompt(
             },
             qualityStandards: { type: 'array', items: { type: 'string' } },
           },
-          required: ['title', 'purpose', 'roleOwner', 'estimatedTime', 'checklist', 'scripts', 'qualityStandards'],
+          required: [
+            'title',
+            'purpose',
+            'roleOwner',
+            'estimatedTime',
+            'checklist',
+            'scripts',
+            'qualityStandards',
+          ],
         },
       });
     }
@@ -304,7 +360,10 @@ export function buildToolPrompt(
             promptTitle: { type: 'string' },
             targetModel: { type: 'string' },
             whyItWorks: { type: 'string' },
-            masterPrompt: { type: 'string', description: 'The complete engineered prompt ready to copy and paste' },
+            masterPrompt: {
+              type: 'string',
+              description: 'The complete engineered prompt ready to copy and paste',
+            },
             usageTips: { type: 'array', items: { type: 'string' } },
           },
           required: ['promptTitle', 'targetModel', 'whyItWorks', 'masterPrompt', 'usageTips'],
@@ -343,7 +402,7 @@ export function buildToolPrompt(
       return finalize({
         systemInstruction:
           'You are a small-business pricing psychologist and margin strategist. Using ONLY the saved business profile and the user’s calculated cost and margin numbers, architect a profitable 3-tier Good/Better/Best offer menu, psychological charm & anchor pricing recommendations, 3 high-margin checkout upsells, and a confident word-for-word price explanation script.',
-        userPrompt: `Create an AI Pricing & Profit Strategy strictly for this business:\n\n${profileContext}\n\nCalculated Offer Numbers:\n- Service / Product Name: ${serviceName}\n- Estimated Hours to Deliver: ${hoursRequired} hrs\n- Total Cost to Deliver (Supplies + Labor): $${totalCost.toFixed(2)}\n- Target Profit Margin: ${desiredMargin}%\n- Calculated Recommended Retail Price: $${recommendedPrice.toFixed(2)}\n- Net Profit Per Sale: $${netProfitDollars.toFixed(2)}\n\nRequirements:\n1. strategyOverview: 1-2 sentences tying their ${desiredMargin}% margin goal to ${profile.location || 'their local market'} and ${profile.brandTone || 'Friendly'} positioning.\n2. threeTierMenu: exactly 3 tiers: "Good (Basic)", "Better (Most Popular)", and "Best (VIP)". Anchor the "Better (Most Popular)" tier right around $${recommendedPrice.toFixed(2)}, price Basic slightly lower with leaner scope, and price VIP noticeably higher with premium speed/value so customers naturally gravitate to Better.\n3. charmAndAnchorPricing: provide exact psychological charm price tweaks (e.g., ending in 7, 9, or crisp luxury rounding suited to ${profile.brandTone || 'Friendly'} voice), an anchor tactic, and why it boosts conversions.\n4. upsellIdeas: 3 practical, high-margin add-ons/upsells at checkout tailored to ${serviceName} with suggested price and a 1-sentence pitch.\n5. priceExplanationScript: word-for-word confident script in the ${profile.brandTone || 'Friendly'} brand voice explaining why $${recommendedPrice.toFixed(2)} delivers standout value without ever discounting.`,
+        userPrompt: `Create an AI Pricing & Profit Strategy strictly for this business:\n\n${profileContext}\n\nCalculated Offer Numbers:\n- Service / Product Name: ${serviceName}\n- Estimated Hours to Deliver: ${hoursRequired} hrs\n- Total Cost to Deliver (Supplies + Labor): $${totalCost.toFixed(2)}\n- Target Profit Margin: ${desiredMargin}%\n- Calculated Recommended Retail Price: $${recommendedPrice.toFixed(2)}\n- Net Profit Per Sale: $${netProfitDollars.toFixed(2)}\n\nRequirements:\n1. strategyOverview: 1-2 sentences tying their ${desiredMargin}% margin goal to ${safeLocation} and ${safeTone} positioning.\n2. threeTierMenu: exactly 3 tiers: "Good (Basic)", "Better (Most Popular)", and "Best (VIP)". Anchor the "Better (Most Popular)" tier right around $${recommendedPrice.toFixed(2)}, price Basic slightly lower with leaner scope, and price VIP noticeably higher with premium speed/value so customers naturally gravitate to Better.\n3. charmAndAnchorPricing: provide exact psychological charm price tweaks (e.g., ending in 7, 9, or crisp luxury rounding suited to ${safeTone} voice), an anchor tactic, and why it boosts conversions.\n4. upsellIdeas: 3 practical, high-margin add-ons/upsells at checkout tailored to ${serviceName} with suggested price and a 1-sentence pitch.\n5. priceExplanationScript: word-for-word confident script in the ${safeTone} brand voice explaining why $${recommendedPrice.toFixed(2)} delivers standout value without ever discounting.`,
         schema: {
           type: 'object',
           properties: {
@@ -410,12 +469,12 @@ export function buildRefinePrompt(
   tool: ApiToolKey,
   profile: BusinessProfile,
   currentResult: unknown,
-  refineMode: 'shorter' | 'persuasive' | 'luxury' | 'spanish'
+  refineMode: RefineMode
 ): ToolPromptConfig {
   const baseConfig = buildToolPrompt(tool, profile, {});
   const profileContext = formatProfileBlock(profile);
 
-  const directiveMap: Record<'shorter' | 'persuasive' | 'luxury' | 'spanish', string> = {
+  const directiveMap: Record<RefineMode, string> = {
     shorter:
       'Rewrite EVERY text item to be 35% to 45% shorter, tighter, and more scannable while preserving every offer, detail, and call-to-action.',
     persuasive:
@@ -432,4 +491,3 @@ export function buildRefinePrompt(
     schema: baseConfig.schema,
   };
 }
-

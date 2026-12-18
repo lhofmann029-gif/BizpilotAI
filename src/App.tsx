@@ -293,9 +293,9 @@ export default function App() {
 
   const activeProfile = brandState.profiles[brandState.activeIndex] ?? brandState.profiles[0];
   const isSetupIncomplete =
-    !activeProfile.businessName.trim() ||
-    !activeProfile.industry.trim() ||
-    !activeProfile.location.trim();
+    !String(activeProfile?.businessName || '').trim() ||
+    !String(activeProfile?.industry || '').trim() ||
+    !String(activeProfile?.location || '').trim();
 
   const [vaultItems, setVaultItems] = useState<SavedVaultItem[]>(() =>
     loadJsonFromStorage<SavedVaultItem[]>(STORAGE_KEYS.vault, [])
