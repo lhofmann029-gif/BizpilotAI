@@ -4,7 +4,7 @@ import { buildRefinePrompt, buildToolPrompt, type ApiToolKey } from './prompts';
 
 export type ApiToolName = ApiToolKey;
 
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 const ALLOWED_VIDEO_MIMES: ReadonlySet<string> = new Set([
   'video/mp4',
