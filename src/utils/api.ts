@@ -42,8 +42,9 @@ function formatHttpErrorMessage(
   serverMessage?: string,
   rawPreview?: string
 ): string {
-  if (serverMessage && serverMessage.trim()) {
-    return serverMessage.trim();
+  const safeServerMessage = String(serverMessage || '').trim();
+  if (safeServerMessage) {
+    return safeServerMessage;
   }
   if (status === 401) {
     return 'Gemini API key was rejected or invalid (HTTP 401). Please check GEMINI_API_KEY in Settings > Secrets.';
@@ -63,8 +64,9 @@ function formatHttpErrorMessage(
   if (status === 502 || status === 503 || status === 504) {
     return `The AI service timed out or was temporarily unavailable (HTTP ${status}). Please try again in a moment.`;
   }
-  if (rawPreview && rawPreview.trim()) {
-    return `Request failed (HTTP ${status}): ${rawPreview.trim().slice(0, 140)}`;
+  const safeRawPreview = String(rawPreview || '').trim();
+  if (safeRawPreview) {
+    return `Request failed (HTTP ${status}): ${safeRawPreview.slice(0, 140)}`;
   }
   return `Unable to generate content (HTTP ${status}). Please check your connection and try again.`;
 }

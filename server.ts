@@ -43,6 +43,37 @@ type InteractionInput =
       | { type: 'video'; mime_type: string; data: string }
     >;
 
+function extractGeminiResponseText(response: unknown): string {
+  const res = response as {
+    output_text?: unknown;
+    text?: unknown;
+    candidates?: Array<{ content?: { parts?: Array<{ text?: unknown }> } }>;
+    steps?: Array<{ type?: string; content?: Array<{ type?: string; text?: unknown }> }>;
+  } | null;
+
+  let rawText: unknown = '';
+  if (typeof res?.output_text === 'function') {
+    rawText = (res.output_text as () => unknown)();
+  } else if (res?.output_text !== undefined && res?.output_text !== null) {
+    rawText = res.output_text;
+  } else if (typeof res?.text === 'function') {
+    rawText = (res.text as () => unknown)();
+  } else {
+    rawText =
+      res?.text ??
+      res?.candidates?.[0]?.content?.parts?.[0]?.text ??
+      res?.steps
+        ?.filter((step) => step.type === 'model_output')
+        .flatMap((step) => step.content ?? [])
+        .filter((block) => block.type === 'text')
+        .map((block) => String(block.text ?? ''))
+        .join('') ??
+      '';
+  }
+
+  return String(rawText ?? '').trim();
+}
+
 async function callGeminiWithRetry(
   ai: GoogleGenAI,
   params: {
@@ -77,7 +108,7 @@ async function callGeminiWithRetry(
             }),
       });
 
-      const text = interaction.output_text?.trim();
+      const text = extractGeminiResponseText(interaction);
       if (!text) {
         throw new Error('Empty response returned from Gemini.');
       }
@@ -103,34 +134,35 @@ async function callGeminiWithRetry(
   throw lastError;
 }
 
-function parsePlainTextPromoResponse(rawText: string, businessName: string) {
-  const clean = rawText.trim();
+function parsePlainTextPromoResponse(rawText: unknown, businessName: string) {
+  const clean = String(rawText || '').trim();
   const extractTag = (tag: string): string => {
     const bracketRe = new RegExp(
       `\\[${tag}\\]\\s*([\\s\\S]*?)(?=\\n\\s*\\[(?:HEADLINE|BODY|CTA|VIP_SUBJECT|VIP_MESSAGE|WINDOW_SIGN)\\]|$)`,
       'i'
     );
     const match = clean.match(bracketRe);
-    if (match?.[1]?.trim()) {
-      return match[1].trim();
+    if (String(match?.[1] || '').trim()) {
+      return String(match?.[1] || '').trim();
     }
     const labelRe = new RegExp(
       `^${tag}\\s*:\\s*([\\s\\S]*?)(?=\\n(?:HEADLINE|BODY|CTA|VIP_SUBJECT|VIP_MESSAGE|WINDOW_SIGN)\\s*:|$)`,
       'im'
     );
     const labelMatch = clean.match(labelRe);
-    return labelMatch?.[1]?.trim() || '';
+    return String(labelMatch?.[1] || '').trim();
   };
 
   const blocks = clean
     .split(/\n{2,}/)
-    .map((b) => b.trim())
+    .map((b) => String(b || '').trim())
     .filter(Boolean);
 
-  const headline = extractTag('HEADLINE') || blocks[0] || `Special Offer from ${businessName}`;
+  const safeBiz = String(businessName || '').trim() || 'our local business';
+  const headline = extractTag('HEADLINE') || blocks[0] || `Special Offer from ${safeBiz}`;
   const body = extractTag('BODY') || blocks.slice(1).join('\n\n') || clean;
   const cta = extractTag('CTA') || 'Tap or Scan to Claim Your Offer Today';
-  const subject = extractTag('VIP_SUBJECT') || `VIP Offer from ${businessName}`;
+  const subject = extractTag('VIP_SUBJECT') || `VIP Offer from ${safeBiz}`;
   const message = extractTag('VIP_MESSAGE') || body;
   const windowSignHook = extractTag('WINDOW_SIGN') || headline.split(/\s+/).slice(0, 6).join(' ');
 
@@ -141,10 +173,10 @@ function parsePlainTextPromoResponse(rawText: string, businessName: string) {
   };
 }
 
-function parseGeminiJson(rawText: string): unknown {
-  const trimmed = rawText.trim();
+function parseGeminiJson(rawText: unknown): unknown {
+  const trimmed = String(rawText || '').trim();
   const fencedMatch = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  const candidate = fencedMatch ? fencedMatch[1].trim() : trimmed;
+  const candidate = fencedMatch ? String(fencedMatch[1] || '').trim() : trimmed;
   try {
     return JSON.parse(candidate);
   } catch {

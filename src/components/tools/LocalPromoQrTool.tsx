@@ -48,8 +48,8 @@ const CAMPAIGN_GOALS = [
   'Referral Reward',
 ] as const;
 
-function normalizeTargetUrl(raw: string): string {
-  const trimmed = raw.trim();
+function normalizeTargetUrl(raw: unknown): string {
+  const trimmed = String(raw || '').trim();
   if (!trimmed) return '';
   if (/^https?:\/\//i.test(trimmed) || /^mailto:|^tel:/i.test(trimmed)) {
     return trimmed;
@@ -82,10 +82,10 @@ export function LocalPromoQrTool({
   const initialDraft = readStorageJson<PromoQrDraft | null>(STORAGE_KEYS.draftPromoQr, null);
 
   const [campaignGoal, setCampaignGoal] = useState<string>(
-    initialDraft?.campaignGoal || CAMPAIGN_GOALS[0]
+    String(initialDraft?.campaignGoal || CAMPAIGN_GOALS[0])
   );
-  const [offerDetail, setOfferDetail] = useState(initialDraft?.offerDetail ?? '');
-  const [bookingUrl, setBookingUrl] = useState(initialDraft?.bookingUrl ?? '');
+  const [offerDetail, setOfferDetail] = useState(String(initialDraft?.offerDetail ?? ''));
+  const [bookingUrl, setBookingUrl] = useState(String(initialDraft?.bookingUrl ?? ''));
   const [debouncedUrl, setDebouncedUrl] = useState(() =>
     normalizeTargetUrl(initialDraft?.bookingUrl ?? '')
   );
@@ -106,9 +106,9 @@ export function LocalPromoQrTool({
     if (draftRevision === 0) return;
     const restored = readStorageJson<PromoQrDraft | null>(STORAGE_KEYS.draftPromoQr, null);
     if (restored) {
-      setCampaignGoal(restored.campaignGoal || CAMPAIGN_GOALS[0]);
-      setOfferDetail(restored.offerDetail ?? '');
-      setBookingUrl(restored.bookingUrl ?? '');
+      setCampaignGoal(String(restored.campaignGoal || CAMPAIGN_GOALS[0]));
+      setOfferDetail(String(restored.offerDetail ?? ''));
+      setBookingUrl(String(restored.bookingUrl ?? ''));
     }
   }, [draftRevision]);
 
@@ -168,10 +168,10 @@ export function LocalPromoQrTool({
     setError(null);
     try {
       const data = await generateToolOutput<LocalPromoResult>('ads', profile, {
-        campaignGoal: campaignGoal || CAMPAIGN_GOALS[0],
+        campaignGoal: String(campaignGoal || CAMPAIGN_GOALS[0]).trim() || CAMPAIGN_GOALS[0],
         offerDetail:
-          offerDetail.trim() ||
-          `a special limited-time welcome offer for new local customers at ${String(profile?.businessName ?? '').trim() || 'our local business'}`,
+          String(offerDetail || '').trim() ||
+          `a special limited-time welcome offer for new local customers at ${String(profile?.businessName || '').trim() || 'our local business'}`,
       });
       setResult(data);
       onGenerationSuccess();
@@ -215,7 +215,7 @@ export function LocalPromoQrTool({
       }
       const blob = await response.blob();
       const objectUrl = URL.createObjectURL(blob);
-      const safeSlug = (profile.businessName.trim() || 'bizpilot-promo')
+      const safeSlug = (String(profile?.businessName || '').trim() || 'bizpilot-promo')
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '');
@@ -244,13 +244,14 @@ export function LocalPromoQrTool({
     }
   };
 
-  const bizDisplay = String(profile?.businessName ?? '').trim() || 'our local business';
-  const safeLocation = String(profile?.location ?? '').trim();
-  const safeTone = profile?.brandTone || 'Friendly';
-  const firstOfferHint = String(profile?.servicesAndPricing ?? '')
-    .split(',')[0]
-    ?.replace(/\([^)]*\)/g, '')
-    .trim();
+  const bizDisplay = String(profile?.businessName || '').trim() || 'our local business';
+  const safeLocation = String(profile?.location || '').trim();
+  const safeTone = String(profile?.brandTone || 'Friendly');
+  const firstOfferHint = String(
+    String(profile?.servicesAndPricing || '')
+      .split(',')[0]
+      ?.replace(/\([^)]*\)/g, '') || ''
+  ).trim();
 
   return (
     <div className="space-y-6 animate-enter">
@@ -535,7 +536,7 @@ export function LocalPromoQrTool({
                   copyLabel="Copy Social Ad"
                   vaultCategory="Ads & Offers"
                   vaultTitle={`${campaignGoal} — Social Ad`}
-                  vaultSubtitle={profile.businessName.trim() || 'Promo Campaign'}
+                  vaultSubtitle={String(profile?.businessName || '').trim() || 'Promo Campaign'}
                   onSaveToVault={onSaveToVault}
                 />
               </div>
@@ -561,7 +562,7 @@ export function LocalPromoQrTool({
                   copyLabel="Copy VIP Blast"
                   vaultCategory="Ads & Offers"
                   vaultTitle={`${campaignGoal} — VIP Blast`}
-                  vaultSubtitle={profile.businessName.trim() || 'Promo Campaign'}
+                  vaultSubtitle={String(profile?.businessName || '').trim() || 'Promo Campaign'}
                   onSaveToVault={onSaveToVault}
                 />
               </div>
@@ -599,7 +600,7 @@ export function LocalPromoQrTool({
                   copyLabel="Copy Headline"
                   vaultCategory="Ads & Offers"
                   vaultTitle={`${campaignGoal} — Counter Hook`}
-                  vaultSubtitle={profile.businessName.trim() || 'Promo Campaign'}
+                  vaultSubtitle={String(profile?.businessName || '').trim() || 'Promo Campaign'}
                   onSaveToVault={onSaveToVault}
                 />
               </div>

@@ -18,9 +18,9 @@ export interface ToolPromptConfig {
 }
 
 function buildStrictBusinessLock(profile: BusinessProfile): string {
-  const name = profile.businessName?.trim() || 'our local business';
-  const industry = profile.industry?.trim() || 'local business';
-  const city = profile.location?.trim() || 'their local service area';
+  const name = String(profile?.businessName || '').trim() || 'our local business';
+  const industry = String(profile?.industry || '').trim() || 'local business';
+  const city = String(profile?.location || '').trim() || 'their local service area';
   return `You are the dedicated AI assistant exclusively for ${name}, a ${industry} located in ${city}. Never mention, invent, or reference any other business name, industry, or unrelated services. Strictly use only ${name}'s services, pricing, location (${city}), and ${profile.brandTone || 'Friendly'} brand voice.`;
 }
 
@@ -209,7 +209,7 @@ export function buildToolPrompt(
 
     case 'ads': {
       const campaignGoal = String(payload.campaignGoal || 'New Customer Special').trim();
-      const businessLabel = profile.businessName?.trim() || 'our local business';
+      const businessLabel = String(profile?.businessName || '').trim() || 'our local business';
       const offerDetail =
         String(payload.offerDetail || '').trim() ||
         `a special limited-time welcome offer for new local customers at ${businessLabel}`;
