@@ -18,7 +18,7 @@ export interface ToolPromptConfig {
 }
 
 function buildStrictBusinessLock(profile: BusinessProfile): string {
-  const name = profile.businessName?.trim() || 'this business';
+  const name = profile.businessName?.trim() || 'our local business';
   const industry = profile.industry?.trim() || 'local business';
   const city = profile.location?.trim() || 'their local service area';
   return `You are the dedicated AI assistant exclusively for ${name}, a ${industry} located in ${city}. Never mention, invent, or reference any other business name, industry, or unrelated services. Strictly use only ${name}'s services, pricing, location (${city}), and ${profile.brandTone || 'Friendly'} brand voice.`;
@@ -209,11 +209,14 @@ export function buildToolPrompt(
 
     case 'ads': {
       const campaignGoal = String(payload.campaignGoal || 'New Customer Special').trim();
-      const offerDetail = String(payload.offerDetail || '').trim();
+      const businessLabel = profile.businessName?.trim() || 'our local business';
+      const offerDetail =
+        String(payload.offerDetail || '').trim() ||
+        `a special limited-time welcome offer for new local customers at ${businessLabel}`;
       return finalize({
         systemInstruction:
           'You are a direct-response local promotion strategist. Using ONLY the saved business profile, craft: (1) a high-converting Facebook/Instagram social ad (headline, body, and call-to-action), (2) an exact 3-sentence VIP text/email blast for past customers, and (3) a punchy 5-word window sign / counter card headline.',
-        userPrompt: `Build a Local Promo Campaign strictly for this business:\n\n${profileContext}\n\nCampaign Goal: ${campaignGoal}\nOffer Detail: ${offerDetail || 'Feature a compelling local introductory or seasonal offer based on our core services'}\n\nRequirements:\n- socialAd.headline: attention-grabbing Facebook/Instagram headline referencing the offer and ${profile.location || 'local customers'}.\n- socialAd.body: crisp, persuasive social post body matched to the ${profile.brandTone || 'Friendly'} brand voice and referencing real offerings.\n- socialAd.cta: clear action phrase (e.g. "Scan or Tap to Claim Now").\n- vipBlast.subject: short 4-7 word email subject line.\n- vipBlast.message: EXACTLY 3 clear sentences written for past customers to redeem this VIP offer.\n- windowSignHook: punchy 5-word (3-6 words max) counter card or window sign headline.`,
+        userPrompt: `Build a Local Promo Campaign strictly for ${businessLabel}:\n\n${profileContext}\n\nCampaign Goal: ${campaignGoal}\nOffer Detail: ${offerDetail}\n\nRequirements:\n- socialAd.headline: attention-grabbing Facebook/Instagram headline referencing the offer and ${profile.location || 'local customers'}.\n- socialAd.body: crisp, persuasive social post body matched to the ${profile.brandTone || 'Friendly'} brand voice and referencing real offerings.\n- socialAd.cta: clear action phrase (e.g. "Scan or Tap to Claim Now").\n- vipBlast.subject: short 4-7 word email subject line.\n- vipBlast.message: EXACTLY 3 clear sentences written for past customers to redeem this VIP offer.\n- windowSignHook: punchy 5-word (3-6 words max) counter card or window sign headline.`,
         schema: {
           type: 'object',
           properties: {

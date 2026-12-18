@@ -57,6 +57,48 @@ function normalizeTargetUrl(raw: string): string {
   return `https://${trimmed}`;
 }
 
+function buildQrImageUrl(url: string, provider: 'primary' | 'fallback'): string {
+  if (!url) return '';
+  if (provider === 'fallback') {
+    return `https://quickchart.io/qr?size=520&margin=2&text=${encodeURIComponent(url)}`;
+  }
+  return `https://api.qrserver.com/v1/create-qr-code/?size=520x520&margin=16&format=png&data=${encodeURIComponent(
+    url
+  )}`;
+}
+
+function normalizePromoResult(raw: unknown): LocalPromoResult {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Unexpected response format from Gemini. Please try again.');
+  }
+  const obj = raw as Record<string, unknown>;
+  const socialObj =
+    obj.socialAd && typeof obj.socialAd === 'object'
+      ? (obj.socialAd as Record<string, unknown>)
+      : {};
+  const vipObj =
+    obj.vipBlast && typeof obj.vipBlast === 'object'
+      ? (obj.vipBlast as Record<string, unknown>)
+      : {};
+
+  const headline = String(socialObj.headline ?? obj.headline ?? '').trim();
+  const body = String(socialObj.body ?? obj.body ?? '').trim();
+  const cta = String(socialObj.cta ?? obj.cta ?? 'Claim Your Offer Today').trim();
+  const subject = String(vipObj.subject ?? obj.subject ?? 'Your Local VIP Offer').trim();
+  const message = String(vipObj.message ?? obj.message ?? '').trim();
+  const windowSignHook = String(obj.windowSignHook ?? obj.counterHook ?? '').trim();
+
+  if (!headline || !body || !message || !windowSignHook) {
+    throw new Error('Gemini returned an incomplete promo campaign. Please click Build Promo Campaign again.');
+  }
+
+  return {
+    socialAd: { headline, body, cta },
+    vipBlast: { subject, message },
+    windowSignHook,
+  };
+}
+
 export function LocalPromoQrTool({
   profile,
   isPro,
@@ -67,6 +109,8 @@ export function LocalPromoQrTool({
   onSaveToVault,
 }: LocalPromoQrToolProps) {
   const hasMountedRef = useRef(false);
+  const qrImgRef = useRef<HTMLImageElement | null>(null);
+  const resultsRef = useRef<HTMLDivElement | null>(null);
   const initialDraft = readStorageJson<PromoQrDraft | null>(STORAGE_KEYS.draftPromoQr, null);
 
   const [campaignGoal, setCampaignGoal] = useState<string>(
@@ -83,6 +127,7 @@ export function LocalPromoQrTool({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LocalPromoResult | null>(null);
 
+  const [qrProvider, setQrProvider] = useState<'primary' | 'fallback'>('primary');
   const [qrLoading, setQrLoading] = useState(false);
   const [downloadingQr, setDownloadingQr] = useState(false);
   const [qrError, setQrError] = useState<string | null>(null);
@@ -112,47 +157,87 @@ export function LocalPromoQrTool({
     );
   }, [campaignGoal, offerDetail, bookingUrl]);
 
-  // Debounce live QR generation so keystrokes feel snappy without spamming image requests
+  // Debounce live QR generation automatically as user types any URL — even before clicking Generate
   useEffect(() => {
     const normalized = normalizeTargetUrl(bookingUrl);
     if (!normalized) {
       setDebouncedUrl('');
       setQrLoading(false);
       setQrError(null);
+      setQrProvider('primary');
       return;
     }
+
+    if (normalized === debouncedUrl) {
+      if (qrImgRef.current?.complete && qrImgRef.current.naturalWidth > 0) {
+        setQrLoading(false);
+      }
+      return;
+    }
+
+    setQrProvider('primary');
     setQrLoading(true);
     setQrError(null);
     const timer = window.setTimeout(() => {
       setDebouncedUrl(normalized);
-    }, 280);
+    }, 220);
     return () => window.clearTimeout(timer);
-  }, [bookingUrl]);
+  }, [bookingUrl, debouncedUrl]);
 
-  const qrImageUrl = debouncedUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=520x520&margin=16&format=png&data=${encodeURIComponent(
-        debouncedUrl
-      )}`
-    : '';
+  const qrImageUrl = buildQrImageUrl(debouncedUrl, qrProvider);
 
-  const handleGenerate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!onBeforeGenerate()) return;
+  useEffect(() => {
+    if (qrImageUrl && qrImgRef.current?.complete && qrImgRef.current.naturalWidth > 0) {
+      setQrLoading(false);
+    }
+  }, [qrImageUrl]);
+
+  const runBuildPromoCampaign = async () => {
+    if (loading) return;
+    setError(null);
+
+    if (!onBeforeGenerate()) {
+      setError(
+        'Free monthly AI credits reached. Upgrade to BizPilot Plus or enter your access code in the modal to continue.'
+      );
+      return;
+    }
+
+    const businessLabel = profile.businessName.trim() || 'our local business';
+    const effectiveProfile: BusinessProfile = {
+      ...profile,
+      businessName: businessLabel,
+    };
+    const effectiveOfferDetail =
+      offerDetail.trim() ||
+      `a special limited-time welcome offer for new local customers at ${businessLabel}`;
 
     setLoading(true);
-    setError(null);
     try {
-      const data = await generateToolOutput<LocalPromoResult>('ads', profile, {
-        campaignGoal,
-        offerDetail,
+      const raw = await generateToolOutput<LocalPromoResult>('ads', effectiveProfile, {
+        campaignGoal: campaignGoal || CAMPAIGN_GOALS[0],
+        offerDetail: effectiveOfferDetail,
       });
-      setResult(data);
+      const normalized = normalizePromoResult(raw);
+      setResult(normalized);
       onGenerationSuccess();
+      window.setTimeout(() => {
+        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 60);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Generation failed.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to generate your promo campaign right now. Please try again.'
+      );
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void runBuildPromoCampaign();
   };
 
   const handleRefine = async (refineMode: RefineMode) => {
@@ -160,13 +245,17 @@ export function LocalPromoQrTool({
     setRefiningMode(refineMode);
     setError(null);
     try {
+      const effectiveProfile: BusinessProfile = {
+        ...profile,
+        businessName: profile.businessName.trim() || 'our local business',
+      };
       const updated = await refineToolOutput<LocalPromoResult>(
         'ads',
-        profile,
+        effectiveProfile,
         result,
         refineMode
       );
-      setResult(updated);
+      setResult(normalizePromoResult(updated));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Refinement failed.');
     } finally {
@@ -214,7 +303,7 @@ export function LocalPromoQrTool({
     }
   };
 
-  const bizDisplay = profile.businessName.trim() || 'your business';
+  const bizDisplay = profile.businessName.trim() || 'our local business';
   const firstOfferHint = profile.servicesAndPricing
     .split(',')[0]
     ?.replace(/\([^)]*\)/g, '')
@@ -250,7 +339,7 @@ export function LocalPromoQrTool({
             </p>
           </div>
 
-          <form onSubmit={handleGenerate} className="mt-5 space-y-5">
+          <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-5">
             <div>
               <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-2">
                 1. Pick Your Campaign Goal
@@ -281,7 +370,7 @@ export function LocalPromoQrTool({
                 htmlFor="promo-offer-detail"
                 className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
               >
-                2. Offer Detail
+                2. Offer Detail (Optional)
               </label>
               <textarea
                 id="promo-offer-detail"
@@ -290,26 +379,27 @@ export function LocalPromoQrTool({
                 onChange={(e) => setOfferDetail(e.target.value)}
                 placeholder={
                   firstOfferHint
-                    ? `e.g., 20% off ${firstOfferHint} this week or bonus upgrade for ${bizDisplay} clients`
-                    : 'e.g., 20% off first visit, Free inspection this week, or $25 referral credit'
+                    ? `e.g., 20% off ${firstOfferHint} this week (or leave blank for an instant welcome offer)`
+                    : 'e.g., 20% off first visit, Free inspection this week (or leave blank to auto-generate a welcome offer)'
                 }
                 className="w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-[#040b18]/80 border border-slate-300 dark:border-slate-700/80 rounded-lg placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 resize-y transition-all duration-200 ease-out"
               />
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-                Automatically pulls {bizDisplay}&apos;s saved industry, services, pricing, and city.
+                Automatically pulls {bizDisplay}&apos;s saved industry, services, and city—or leaves blank to run immediately with a default new-customer welcome offer.
               </p>
             </div>
 
             <div className="flex items-center justify-end pt-1">
               <button
-                type="submit"
+                type="button"
                 disabled={loading}
+                onClick={() => void runBuildPromoCampaign()}
                 className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-60 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {loading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Building Promo Campaign...
+                    Generating Campaign...
                   </>
                 ) : (
                   <>
@@ -319,6 +409,16 @@ export function LocalPromoQrTool({
                 )}
               </button>
             </div>
+
+            {/* Visible Red Error Alert Right Below the Button */}
+            {error && (
+              <div
+                role="alert"
+                className="bg-red-50 dark:bg-red-950/70 border border-red-300 dark:border-red-500/60 text-red-700 dark:text-red-200 rounded-xl px-4 py-3 text-sm font-medium animate-enter"
+              >
+                {error}
+              </div>
+            )}
           </form>
         </div>
 
@@ -367,12 +467,20 @@ export function LocalPromoQrTool({
                     </div>
                   )}
                   <img
+                    ref={qrImgRef}
                     src={qrImageUrl}
                     alt={`Scannable QR code for ${debouncedUrl}`}
-                    onLoad={() => setQrLoading(false)}
-                    onError={() => {
+                    onLoad={() => {
                       setQrLoading(false);
-                      setQrError('Unable to load QR preview. Check your URL or connection.');
+                      setQrError(null);
+                    }}
+                    onError={() => {
+                      if (qrProvider === 'primary') {
+                        setQrProvider('fallback');
+                      } else {
+                        setQrLoading(false);
+                        setQrError('Unable to load QR preview. Check your URL or connection.');
+                      }
                     }}
                     className="w-44 h-44 object-contain"
                   />
@@ -440,16 +548,6 @@ export function LocalPromoQrTool({
         </div>
       </div>
 
-      {/* API Error Banner */}
-      {error && (
-        <div
-          role="alert"
-          className="bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/40 text-red-700 dark:text-red-200 rounded-xl px-5 py-4 text-sm animate-enter"
-        >
-          {error}
-        </div>
-      )}
-
       {/* Shimmer Loading State */}
       {loading && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 animate-enter">
@@ -465,7 +563,7 @@ export function LocalPromoQrTool({
 
       {/* Generated Promo Campaign Deliverables */}
       {!loading && result && (
-        <div className="space-y-5 animate-enter">
+        <div ref={resultsRef} className="space-y-5 animate-enter">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Deliverable 1: High-Converting Social Ad Copy */}
             <article className="glass-card rounded-xl p-5 flex flex-col justify-between gap-4">

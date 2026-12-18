@@ -94,6 +94,21 @@ async function callGeminiWithRetry(
   throw lastError;
 }
 
+function parseGeminiJson(rawText: string): unknown {
+  const trimmed = rawText.trim();
+  const fencedMatch = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  const candidate = fencedMatch ? fencedMatch[1].trim() : trimmed;
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const objectMatch = candidate.match(/(\{[\s\S]*\}|\[[\s\S]*\])/);
+    if (objectMatch) {
+      return JSON.parse(objectMatch[1]);
+    }
+    throw new Error('Gemini returned malformed JSON. Please try again.');
+  }
+}
+
 async function startServer() {
   const app = express();
   // Allow up to 25MB JSON payloads to accommodate base64-encoded video clips up to 15MB
@@ -165,7 +180,7 @@ async function startServer() {
         schema: promptConfig.schema,
       });
 
-      const parsed = JSON.parse(rawJson);
+      const parsed = parseGeminiJson(rawJson);
       res.json({ result: parsed });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -178,7 +193,11 @@ async function startServer() {
         return;
       }
 
-      if (message.includes('PERMISSION_DENIED') || message.includes('API_KEY_INVALID')) {
+      if (
+        message.includes('PERMISSION_DENIED') ||
+        message.includes('API_KEY_INVALID') ||
+        message.includes('API key not valid')
+      ) {
         res.status(401).json({
           error:
             'Gemini API key was rejected. Please verify your key in Settings > Secrets.',
@@ -186,7 +205,7 @@ async function startServer() {
         return;
       }
 
-      if (message.includes('RESOURCE_EXHAUSTED')) {
+      if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
         res.status(429).json({
           error:
             'API rate limit or quota reached. Please wait a moment and try again.',
@@ -196,7 +215,10 @@ async function startServer() {
 
       console.error('[/api/generate] Error:', err);
       res.status(500).json({
-        error: 'Failed to generate content. Please check your inputs and try again.',
+        error:
+          message && message.length < 180
+            ? `Failed to generate content: ${message}`
+            : 'Failed to generate content. Please check your inputs and try again.',
       });
     }
   });
@@ -248,7 +270,7 @@ async function startServer() {
         schema: promptConfig.schema,
       });
 
-      const parsed = JSON.parse(rawJson);
+      const parsed = parseGeminiJson(rawJson);
       res.json({ result: parsed });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
