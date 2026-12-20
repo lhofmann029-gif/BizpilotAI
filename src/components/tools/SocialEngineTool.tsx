@@ -16,6 +16,7 @@ import type {
   VaultCategory,
   VideoReelsResult,
 } from '../../types';
+import { SAMPLE_VIDEO_REELS_RESULT } from '../../presets';
 import { generateToolOutput, refineToolOutput } from '../../utils/api';
 import { copyTextSafely } from '../../utils/clipboard';
 import { CopySaveActions } from '../CopySaveActions';
@@ -93,7 +94,10 @@ export function SocialEngineTool({
     sizeMb: string;
   } | null>(null);
   const [videoDescription, setVideoDescription] = useState('');
-  const [videoResult, setVideoResult] = useState<VideoReelsResult | null>(null);
+  const [videoResult, setVideoResult] = useState<VideoReelsResult | null>(
+    SAMPLE_VIDEO_REELS_RESULT
+  );
+  const [isSampleOutput, setIsSampleOutput] = useState(true);
   const [copiedHashtags, setCopiedHashtags] = useState(false);
   const [copiedHookIdx, setCopiedHookIdx] = useState<number | null>(null);
 
@@ -176,17 +180,20 @@ export function SocialEngineTool({
 
   const handleGenerateVideoPack = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!videoBase64 && !videoDescription.trim() && !videoFallbackInfo) {
-      setError('Upload a short video clip or describe your video idea below first.');
-      return;
-    }
     if (!onBeforeGenerate()) return;
+
+    const bizName = String(profile?.businessName || '').trim() || 'Apex Auto Detailing';
+    const industry =
+      String(profile?.industry || '').trim() || 'Mobile Auto Detailing & Ceramic Coating';
+    const location = String(profile?.location || '').trim() || 'Austin, TX';
+    const services =
+      String(profile?.servicesAndPricing || '').trim() || 'signature services';
 
     const effectiveDescription =
       videoDescription.trim() ||
       (videoFallbackInfo
-        ? `Mobile video clip "${videoFallbackInfo.fileName}" (${videoFallbackInfo.sizeMb} MB) showcasing ${profile.businessName.trim() || 'our business'} (${profile.industry.trim() || 'featured offering'}).`
-        : '');
+        ? `Mobile video clip "${videoFallbackInfo.fileName}" (${videoFallbackInfo.sizeMb} MB) showcasing ${bizName} (${industry}).`
+        : `Short-form showcase reel for ${bizName} (${industry}) in ${location}, highlighting ${services} with a scroll-stopping before-and-after transformation and strong local call-to-action.`);
 
     setLoading(true);
     setError(null);
@@ -197,6 +204,7 @@ export function SocialEngineTool({
         description: effectiveDescription,
       });
       setVideoResult(data);
+      setIsSampleOutput(false);
       onGenerationSuccess();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Video analysis failed.');
@@ -238,6 +246,7 @@ export function SocialEngineTool({
         refineMode
       );
       setVideoResult(updated);
+      setIsSampleOutput(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Refinement failed.');
     } finally {
@@ -307,9 +316,9 @@ export function SocialEngineTool({
       <div className="glass-card rounded-xl p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800/80">
           <div>
-            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">
+            <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">
               Video-to-Viral Reels &amp; Social Engine
-            </h2>
+            </h1>
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
               Tailored strictly for{' '}
               <span className="font-medium text-emerald-700 dark:text-emerald-300">
@@ -521,7 +530,9 @@ export function SocialEngineTool({
                       ? 'Analyze Video & Write Reels Pack'
                       : videoFallbackInfo
                         ? 'Generate Reels Pack (Text Mode)'
-                        : 'Generate Hooks & Captions'}
+                        : videoResult
+                          ? 'Generate New'
+                          : 'Generate Hooks & Captions'}
                   </>
                 )}
               </button>
@@ -632,11 +643,18 @@ export function SocialEngineTool({
       {/* Video Analysis Output */}
       {!loading && mode === 'video' && videoResult && (
         <div className="space-y-6 animate-enter">
-          <div className="glass-card rounded-xl px-5 py-4">
-            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-              AI Video Breakdown
-            </span>
-            <p className="text-sm text-slate-700 dark:text-slate-200 mt-1 leading-relaxed">
+          <div className="glass-card rounded-xl px-5 py-4 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                AI Video Breakdown
+              </span>
+              {isSampleOutput && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/12 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
+                  Sample Output · Tap &ldquo;Generate New&rdquo; to customize
+                </span>
+              )}
+            </div>
+            <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
               {videoResult.videoObservations}
             </p>
           </div>

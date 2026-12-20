@@ -552,6 +552,7 @@ function chooseLayoutForTone(tone: BusinessProfile['brandTone']): LayoutTemplate
     case 'Professional':
       return 'editorial';
     case 'Bold':
+    case 'Bold & Friendly':
       return 'brutalist';
     case 'Witty':
       return 'arch';

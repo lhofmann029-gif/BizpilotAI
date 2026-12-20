@@ -43,7 +43,7 @@ function getGeminiClient(): GoogleGenAI {
 }
 
 function sanitizeProfile(profile?: Partial<BusinessProfile> | null): BusinessProfile {
-  const validTones = new Set(['Friendly', 'Luxury', 'Bold', 'Professional']);
+  const validTones = new Set(['Friendly', 'Bold & Friendly', 'Bold', 'Professional', 'Witty']);
   const rawTone = String(profile?.brandTone || 'Friendly').trim();
   const brandTone = (validTones.has(rawTone) ? rawTone : 'Friendly') as BusinessProfile['brandTone'];
 

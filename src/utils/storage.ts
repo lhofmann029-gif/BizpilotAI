@@ -13,6 +13,8 @@ export const STORAGE_KEYS = {
   draftInvoice: 'bizpilot_draft_invoice_v1',
   draftPromoQr: 'bizpilot_draft_promo_qr_v1',
   draftPricing: 'bizpilot_draft_pricing_v1',
+  isSampleMode: 'bizpilot_sample_mode_v1',
+  subscriberEmail: 'bizpilot_subscriber_email_v1',
 } as const;
 
 export const SAVED_EVENT_NAME = 'bizpilot:saved';

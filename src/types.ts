@@ -1,4 +1,4 @@
-export type BrandTone = 'Friendly' | 'Professional' | 'Bold' | 'Witty';
+export type BrandTone = 'Friendly' | 'Professional' | 'Bold' | 'Witty' | 'Bold & Friendly';
 
 export type ThemeMode = 'dark' | 'light';
 

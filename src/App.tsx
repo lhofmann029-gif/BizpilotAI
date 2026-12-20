@@ -2,13 +2,10 @@
 // BIZPILOT AI — STRIPE BILLING & BIZPILOT PLUS UNLOCK CONFIGURATION
 // Live Stripe Payment Link URL (configured to redirect back with ?paid=true).
 // ============================================================================
-export const STRIPE_PAYMENT_LINK = 'https://buy.stripe.com/eVqbJ0dvM2DJd176LlfUQ00';
-export const PRO_ACCESS_CODE = '4261';
+export const STRIPE_PAYMENT_LINK = 'https://buy.stripe.com/00w8wO77o9270eld9JfUQ01';
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  AlertCircle,
-  ArrowDown,
   Bookmark,
   CalendarDays,
   Check,
@@ -35,7 +32,7 @@ import type {
   ToolId,
   VaultCategory,
 } from './types';
-import { EMPTY_PROFILE } from './presets';
+import { EMPTY_PROFILE, SAMPLE_PROFILE } from './presets';
 import {
   buildFullBackupObject,
   readStorageJson,
@@ -162,9 +159,9 @@ function loadJsonFromStorage<T>(key: string, fallback: T): T {
   }
 }
 
-function createEmptyBrandSlots(): MultiBrandState {
+function createSampleBrandSlots(): MultiBrandState {
   return {
-    profiles: [{ ...EMPTY_PROFILE }, { ...EMPTY_PROFILE }, { ...EMPTY_PROFILE }],
+    profiles: [{ ...SAMPLE_PROFILE }, { ...EMPTY_PROFILE }, { ...EMPTY_PROFILE }],
     activeIndex: 0,
   };
 }
@@ -181,9 +178,9 @@ function loadInitialMultiBrands(): MultiBrandState {
         };
       }
     }
-    return createEmptyBrandSlots();
+    return createSampleBrandSlots();
   } catch {
-    return createEmptyBrandSlots();
+    return createSampleBrandSlots();
   }
 }
 
@@ -277,25 +274,25 @@ export default function App() {
     if (ogUrl) ogUrl.content = cleanUrl;
   }, []);
 
-  const [isFirstVisitSetup] = useState<boolean>(() => {
+  const [isSampleMode, setIsSampleMode] = useState<boolean>(() => {
     try {
+      const savedSampleFlag = localStorage.getItem(STORAGE_KEYS.isSampleMode);
+      if (savedSampleFlag !== null) {
+        return savedSampleFlag === 'true';
+      }
       return localStorage.getItem(STORAGE_KEYS.multiBrands) === null;
     } catch {
       return true;
     }
   });
 
-  const [setupOpenSignal, setSetupOpenSignal] = useState(0);
+  const [setupOpenSignal] = useState(0);
 
   const [brandState, setBrandState] = useState<MultiBrandState>(() =>
     loadInitialMultiBrands()
   );
 
   const activeProfile = brandState.profiles[brandState.activeIndex] ?? brandState.profiles[0];
-  const isSetupIncomplete =
-    !String(activeProfile?.businessName || '').trim() ||
-    !String(activeProfile?.industry || '').trim() ||
-    !String(activeProfile?.location || '').trim();
 
   const [vaultItems, setVaultItems] = useState<SavedVaultItem[]>(() =>
     loadJsonFromStorage<SavedVaultItem[]>(STORAGE_KEYS.vault, [])
@@ -321,24 +318,45 @@ export default function App() {
   const [checkoutModal, setCheckoutModal] = useState<{
     open: boolean;
     reason: 'credits_exhausted' | 'plus_feature' | 'upgrade';
+    initialView?: 'checkout' | 'restore';
     featureLabel?: string;
-  }>({ open: false, reason: 'upgrade' });
+  }>({ open: false, reason: 'upgrade', initialView: 'checkout' });
 
-  const [unlockBannerVisible, setUnlockBannerVisible] = useState(false);
+  const [welcomeToast, setWelcomeToast] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+  } | null>(null);
 
   // Automatic unlock if URL contains ?paid=true from Stripe redirect
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('paid') === 'true') {
       setIsPro(true);
-      localStorage.setItem(STORAGE_KEYS.isPro, JSON.stringify(true));
-      setUnlockBannerVisible(true);
+      try {
+        localStorage.setItem(STORAGE_KEYS.isPro, 'true');
+      } catch {
+        // ignore storage errors
+      }
+      setWelcomeToast({
+        visible: true,
+        title: 'Welcome to BizPilot Plus',
+        message:
+          'Your membership is active. Unlimited AI generations, Graphic Studio, and PDF Invoices are unlocked.',
+      });
       params.delete('paid');
       const remainingQuery = params.toString();
       const nextUrl = `${window.location.pathname}${remainingQuery ? `?${remainingQuery}` : ''}${window.location.hash}`;
       window.history.replaceState({}, '', nextUrl);
     }
   }, []);
+
+  // Auto-dismiss welcome toast gently after 8 seconds
+  useEffect(() => {
+    if (!welcomeToast?.visible) return;
+    const timer = window.setTimeout(() => setWelcomeToast(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [welcomeToast]);
 
   // Listen for global save notifications from any tool or draft editor
   useEffect(() => {
@@ -371,7 +389,8 @@ export default function App() {
     writeStorageString(STORAGE_KEYS.creditsRemaining, String(creditsRemaining), false);
     writeStorageString(STORAGE_KEYS.creditResetMonth, getCurrentYearMonth(), false);
     writeStorageString(STORAGE_KEYS.activeTool, activeTool, false);
-  }, [brandState, settings, vaultItems, isPro, creditsRemaining, activeTool]);
+    writeStorageString(STORAGE_KEYS.isSampleMode, String(isSampleMode), false);
+  }, [brandState, settings, vaultItems, isPro, creditsRemaining, activeTool, isSampleMode]);
 
   const handleUpdateSettings = (next: AppSettings) => {
     setSettings(next);
@@ -400,6 +419,18 @@ export default function App() {
     if (brandState.activeIndex === 0) {
       writeStorageJson(STORAGE_KEYS.profileLegacy, updated, false);
     }
+    if (
+      isSampleMode &&
+      String(updated.businessName || '').trim() !== SAMPLE_PROFILE.businessName
+    ) {
+      setIsSampleMode(false);
+      writeStorageString(STORAGE_KEYS.isSampleMode, 'false', false);
+    }
+  };
+
+  const handleExitSampleMode = () => {
+    setIsSampleMode(false);
+    writeStorageString(STORAGE_KEYS.isSampleMode, 'false', true);
   };
 
   const handleSaveToVault = (item: {
@@ -459,11 +490,16 @@ export default function App() {
     writeStorageString(STORAGE_KEYS.creditsRemaining, String(nextCredits), true);
   };
 
-  const handleUnlockSuccess = () => {
+  const handleRestoreByEmail = (email: string) => {
     setIsPro(true);
     writeStorageString(STORAGE_KEYS.isPro, 'true', true);
-    setCheckoutModal({ open: false, reason: 'upgrade' });
-    setUnlockBannerVisible(true);
+    writeStorageString(STORAGE_KEYS.subscriberEmail, email, false);
+    setCheckoutModal({ open: false, reason: 'upgrade', initialView: 'checkout' });
+    setWelcomeToast({
+      visible: true,
+      title: 'Welcome back to BizPilot Plus',
+      message: `Plus membership restored for ${email}. All tools are unlocked on this browser.`,
+    });
   };
 
   const handleDownloadBackup = () => {
@@ -537,10 +573,14 @@ export default function App() {
     setTimeout(() => setJustSavedPulse(false), 1800);
   };
 
-  const openPlusUpgradeModal = (featureLabel?: string) => {
+  const openPlusUpgradeModal = (
+    featureLabel?: string,
+    initialView: 'checkout' | 'restore' = 'checkout'
+  ) => {
     setCheckoutModal({
       open: true,
       reason: featureLabel ? 'plus_feature' : 'upgrade',
+      initialView,
       featureLabel,
     });
   };
@@ -598,52 +638,12 @@ export default function App() {
             </a>
           </div>
 
-          <nav className="hidden xl:flex items-center gap-5 text-sm font-medium text-slate-600 dark:text-slate-300">
-            {TOOL_NAV_ITEMS.slice(0, 4).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => selectTool(item.id)}
-                className={`whitespace-nowrap shrink-0 transition-all duration-200 ease-out cursor-pointer ${
-                  activeTool === item.id
-                    ? 'text-emerald-700 dark:text-emerald-300 underline underline-offset-8 decoration-emerald-500 dark:decoration-emerald-400 decoration-2 font-semibold'
-                    : 'hover:text-slate-950 dark:hover:text-white'
-                }`}
-              >
-                {item.shortLabel}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => selectTool('studio')}
-              className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all duration-200 ease-out cursor-pointer ${
-                activeTool === 'studio'
-                  ? 'text-emerald-700 dark:text-emerald-300 underline underline-offset-8 decoration-emerald-500 dark:decoration-emerald-400 decoration-2 font-semibold'
-                  : 'hover:text-slate-950 dark:hover:text-white'
-              }`}
-            >
-              <span>Graphic Studio</span>
-              {!isPro && <Lock className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => selectTool('vault')}
-              className={`whitespace-nowrap shrink-0 transition-all duration-200 ease-out cursor-pointer tabular-nums ${
-                activeTool === 'vault'
-                  ? 'text-emerald-700 dark:text-emerald-300 underline underline-offset-8 decoration-emerald-500 dark:decoration-emerald-400 decoration-2 font-semibold'
-                  : 'hover:text-slate-950 dark:hover:text-white'
-              }`}
-            >
-              Saved Vault ({vaultItems.length})
-            </button>
-          </nav>
-
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {/* Subtle Saved Locally Indicator */}
             <span
               aria-live="polite"
               title="All changes auto-save to your browser storage"
-              className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all duration-300 ease-out whitespace-nowrap shrink-0 ${
+              className={`hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-all duration-300 ease-out whitespace-nowrap shrink-0 ${
                 justSavedPulse
                   ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border border-emerald-500/35'
                   : 'text-slate-500 dark:text-slate-400 bg-transparent border border-transparent'
@@ -654,33 +654,21 @@ export default function App() {
             </span>
 
             {isPro ? (
-              <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[44px] sm:min-h-[36px] rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span className="hidden sm:inline">BizPilot Plus Active (Unlimited)</span>
+              <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[38px] sm:min-h-[34px] rounded-full bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="hidden sm:inline">BizPilot Plus</span>
                 <span className="sm:hidden">Plus</span>
               </div>
             ) : (
-              <>
-                <span className="hidden md:inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/70 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 tabular-nums">
-                  Free Plan: {creditsRemaining} / {MONTHLY_FREE_CREDITS} Monthly Credits Left
-                </span>
-                <button
-                  type="button"
-                  onClick={() => openPlusUpgradeModal()}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 min-h-[44px] sm:min-h-[38px] text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">Upgrade to BizPilot Plus — $10/month</span>
-                  <span className="sm:hidden">Plus ($10)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openPlusUpgradeModal()}
-                  className="hidden lg:inline-block text-xs text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Access Code
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => openPlusUpgradeModal()}
+                className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 min-h-[38px] sm:min-h-[34px] text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-full transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Upgrade · $10/mo</span>
+                <span className="sm:hidden">Plus $10</span>
+              </button>
             )}
 
             {/* Settings Gear Button */}
@@ -689,7 +677,7 @@ export default function App() {
               onClick={() => setSettingsOpen(true)}
               aria-label="Open workspace settings"
               title="Settings (Theme, Cursor & Backup)"
-              className="min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] inline-flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900/80 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/70 transition-all duration-200 ease-out cursor-pointer shrink-0"
+              className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900/80 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/70 transition-all duration-200 ease-out cursor-pointer shrink-0"
             >
               <Settings className="w-4 h-4" />
             </button>
@@ -830,21 +818,22 @@ export default function App() {
               </div>
             </div>
 
-            <div className="pt-6 border-t border-slate-200 dark:border-slate-800/80 px-3 space-y-3">
+            <div className="pt-5 border-t border-slate-200 dark:border-slate-800/80">
               {isPro ? (
-                <div className="space-y-1">
-                  <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                    BizPilot Plus Active
+                <div className="rounded-xl p-3.5 bg-emerald-500/10 border border-emerald-500/30 space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>BizPilot Plus Active</span>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                    Unlimited AI credits, Promo Graphic Studio, Invoice Generator, 3 Brand Profiles &amp; 1-Click Refine unlocked.
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Unlimited AI generations, Graphic Studio, PDF Invoices &amp; 3 Brand Profiles unlocked.
                   </p>
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <div className="rounded-xl p-3.5 bg-slate-50/90 dark:bg-[#040b18]/70 border border-slate-200 dark:border-emerald-500/20 space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-800 dark:text-slate-200">
-                      Monthly Credits
+                      Free Plan
                     </span>
                     <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
                       {creditsRemaining} / {MONTHLY_FREE_CREDITS} left
@@ -858,23 +847,23 @@ export default function App() {
                       }}
                     />
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                    Core tools get 5 credits/mo. Unlock unlimited + Studio &amp; Invoices with Plus.
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Upgrade for unlimited AI, Promo Studio &amp; PDF estimates.
                   </p>
-                  <a
-                    href={STRIPE_PAYMENT_LINK}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block w-full text-center py-2 px-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out"
-                  >
-                    Upgrade to BizPilot Plus — $10/month
-                  </a>
                   <button
                     type="button"
                     onClick={() => openPlusUpgradeModal()}
-                    className="w-full text-center text-xs text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
+                    className="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out cursor-pointer"
                   >
-                    Already subscribed? Enter Access Code
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>Upgrade to Plus — $10/mo</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openPlusUpgradeModal(undefined, 'restore')}
+                    className="w-full text-center text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
+                  >
+                    Restore Purchase / Sign In
                   </button>
                 </div>
               )}
@@ -970,25 +959,28 @@ export default function App() {
                       <strong className="text-emerald-700 dark:text-emerald-300">
                         {creditsRemaining} / {MONTHLY_FREE_CREDITS}
                       </strong>{' '}
-                      Monthly Credits Left
+                      credits left
                     </div>
-                    <a
-                      href={STRIPE_PAYMENT_LINK}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="block w-full text-center py-2.5 px-2 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg"
-                    >
-                      Upgrade to BizPilot Plus — $10/month
-                    </a>
                     <button
                       type="button"
                       onClick={() => {
                         setMobileMenuOpen(false);
                         openPlusUpgradeModal();
                       }}
+                      className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 py-2.5 px-3 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <span>Upgrade to Plus — $10/mo</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        openPlusUpgradeModal(undefined, 'restore');
+                      }}
                       className="w-full text-center text-xs text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
                     >
-                      Already subscribed? Enter Access Code
+                      Restore Purchase / Sign In
                     </button>
                   </div>
                 )}
@@ -996,174 +988,26 @@ export default function App() {
             </div>
           )}
 
-          {/* Main Workspace Content */}
-          <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-            {/* BizPilot Plus Unlocked Confirmation Banner */}
-            {unlockBannerVisible && (
-              <div className="glass-card rounded-xl px-5 py-3.5 flex items-center justify-between gap-4 border-emerald-500/40 animate-enter no-print">
-                <div className="flex items-center gap-2.5 text-sm text-emerald-800 dark:text-emerald-200">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>
-                    <strong className="text-slate-950 dark:text-white">
-                      BizPilot Plus is active!
-                    </strong>{' '}
-                    Unlimited credits, Promo Graphic Studio, Invoice Generator, 3 Brand Profiles &amp; 1-Click Refine are now unlocked.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setUnlockBannerVisible(false)}
-                  className="text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer shrink-0"
-                >
-                  Dismiss
-                </button>
-              </div>
-            )}
-
-            {/* Primary Workspace Positioning Banner (Always renders single H1 for SEO & clarity) */}
-            <section
-              aria-labelledby="workspace-hero-heading"
-              className={`glass-card rounded-2xl px-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6 no-print animate-enter ${
-                isPro ? 'py-5 lg:px-7' : 'py-6 sm:py-7 lg:px-8 lg:py-8'
-              }`}
-            >
-              <div className="max-w-2xl space-y-2.5">
-                <div className="flex items-center gap-3">
-                  <BrandLogo sizeClass="w-9 h-9 sm:w-10 sm:h-10" />
-                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                    BizPilot AI — All-in-One Local Business AI Command Center
-                  </p>
-                </div>
-                <h1
-                  id="workspace-hero-heading"
-                  className={`font-bold tracking-tight leading-tight text-slate-900 dark:text-slate-50 text-balance ${
-                    isPro ? 'text-xl sm:text-2xl' : 'text-xl sm:text-3xl'
-                  }`}
-                >
-                  BizPilot AI — All-in-One AI Workspace for Small Business Owners
-                </h1>
-                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {isPro ? (
-                    <>
-                      Built specifically for independent local businesses at $10/month — analyze videos for Reels hooks, build 3-tier pricing menus, launch instant QR promos, and print 1-click PDF estimates without enterprise ERP bloat.
-                    </>
-                  ) : (
-                    <>
-                      Analyze videos for viral Reels hooks, build smart psychological pricing tiers, launch instant QR promos, and print 1-click PDF estimates — built for local businesses at $10/month, with{' '}
-                      <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                        {creditsRemaining} / {MONTHLY_FREE_CREDITS}
-                      </span>{' '}
-                      free monthly AI credits included.
-                    </>
-                  )}
-                </p>
-              </div>
-
-              {isPro ? (
-                <div className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap shrink-0 self-start lg:self-center">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>BizPilot Plus Active · Unlimited Credits</span>
-                </div>
-              ) : (
-                <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2.5 shrink-0 w-full lg:w-auto">
-                  <a
-                    href={STRIPE_PAYMENT_LINK}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] text-sm font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Sparkles className="w-4 h-4 shrink-0" />
-                    Upgrade to BizPilot Plus — $10/month
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => openPlusUpgradeModal()}
-                    className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center text-xs text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
-                  >
-                    Already subscribed? Enter Access Code
-                  </button>
-                </div>
-              )}
-            </section>
-
-            {/* Mobile Quick Tool Selector Strip */}
-            <nav
-              aria-label="Mobile quick tool selector"
-              className="lg:hidden flex items-center gap-2 overflow-x-auto pb-2 no-print"
-            >
-              {TOOL_NAV_ITEMS.map((item) => {
-                const active = activeTool === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => selectTool(item.id)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 min-h-[44px] text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-all duration-200 ease-out cursor-pointer ${
-                      active
-                        ? 'bg-emerald-400 text-slate-950 border-emerald-400 font-semibold'
-                        : 'bg-white/85 dark:bg-slate-900/75 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700/80'
-                    }`}
-                  >
-                    {item.plusOnly && !isPro && <Lock className="w-3 h-3 shrink-0" />}
-                    <span>{item.shortLabel}</span>
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => selectTool('vault')}
-                className={`px-3.5 min-h-[44px] text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 transition-all duration-200 ease-out cursor-pointer tabular-nums ${
-                  activeTool === 'vault'
-                    ? 'bg-emerald-400 text-slate-950 border-emerald-400 font-semibold'
-                    : 'bg-white/85 dark:bg-slate-900/75 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700/80'
-                }`}
-              >
-                Vault ({vaultItems.length})
-              </button>
-            </nav>
-
-            {/* Business Setup Prompt Banner when Business Details are Blank */}
-            {isSetupIncomplete && (
-              <div className="glass-card rounded-xl px-4 sm:px-5 py-4 border-emerald-500/45 bg-emerald-500/10 flex flex-wrap items-center justify-between gap-4 no-print animate-enter">
-                <div className="flex items-start gap-3">
-                  <AlertCircle className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900 dark:text-slate-50">
-                      Complete Your Business Setup First
-                    </h2>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
-                      Enter your exact Business Name, What You Do, Location, and Services below so every AI tool, flyer, and invoice is tailored 100% exclusively to your business.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSetupOpenSignal((prev) => prev + 1)}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] sm:min-h-[38px] text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span>Enter Business Details</span>
-                  <ArrowDown className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
-            {/* Persistent Multi-Brand My Business Setup Panel */}
+          {/* Main Workspace Content — Clean & Focused Above the Fold */}
+          <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4">
+            {/* Compact Single-Line Active Business Bar (Collapsed by Default) */}
             <div className="no-print">
               <BusinessProfileBar
                 profiles={brandState.profiles}
                 activeIndex={brandState.activeIndex}
                 isPro={isPro}
-                defaultOpen={isFirstVisitSetup || isSetupIncomplete}
+                isSampleMode={isSampleMode}
                 openSignal={setupOpenSignal}
                 onSelectBrand={handleSelectBrand}
                 onUpdateActiveProfile={handleUpdateActiveProfile}
+                onExitSampleMode={handleExitSampleMode}
                 onRequireUpgrade={() =>
                   openPlusUpgradeModal('Multi-Brand Profile Switcher (Up to 3 Brands)')
                 }
               />
             </div>
 
-            {/* Contextual Workspace Header */}
+            {/* Subtle Contextual Breadcrumb */}
             <div className="flex items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400 px-1 no-print">
               <div>
                 <span>Workspace</span>
@@ -1175,8 +1019,8 @@ export default function App() {
                 </span>
               </div>
               {!isPro && (
-                <span className="tabular-nums text-slate-600 dark:text-slate-300">
-                  Free Plan: {creditsRemaining} / {MONTHLY_FREE_CREDITS} Monthly Credits Left
+                <span className="tabular-nums text-slate-500 dark:text-slate-400">
+                  {creditsRemaining} / {MONTHLY_FREE_CREDITS} free credits left
                 </span>
               )}
             </div>
@@ -1366,16 +1210,50 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
       />
 
-      {/* Stripe Checkout & BizPilot Plus Unlock Modal */}
+      {/* Stripe Checkout & Restore Purchase Modal */}
       <StripeModal
         isOpen={checkoutModal.open}
         reason={checkoutModal.reason}
         featureLabel={checkoutModal.featureLabel}
+        initialView={checkoutModal.initialView}
         stripePaymentLink={STRIPE_PAYMENT_LINK}
-        proAccessCode={PRO_ACCESS_CODE}
-        onClose={() => setCheckoutModal({ open: false, reason: 'upgrade' })}
-        onUnlockSuccess={handleUnlockSuccess}
+        onClose={() =>
+          setCheckoutModal({ open: false, reason: 'upgrade', initialView: 'checkout' })
+        }
+        onRestoreByEmail={handleRestoreByEmail}
+        onOpenBackupRestore={() => setSettingsOpen(true)}
       />
+
+      {/* Welcome to BizPilot Plus Confirmation Toast */}
+      {welcomeToast?.visible && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-[380px] z-[70] glass-card rounded-2xl p-4 border border-emerald-500/50 shadow-2xl animate-enter no-print"
+        >
+          <div className="flex items-start gap-3">
+            <span className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-5 h-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                {welcomeToast.title}
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                {welcomeToast.message}
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss notification"
+              onClick={() => setWelcomeToast(null)}
+              className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-md cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
