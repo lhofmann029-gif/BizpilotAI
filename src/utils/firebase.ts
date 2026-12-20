@@ -8,10 +8,32 @@ import {
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+const normalizedAuthDomain = (() => {
+  const raw = String(firebaseConfig.authDomain || '')
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  if (!raw || raw === 'firebaseapp.com') {
+    return `${firebaseConfig.projectId}.firebaseapp.com`;
+  }
+  return raw;
+})();
+
+const resolvedFirebaseConfig = {
+  apiKey: firebaseConfig.apiKey,
+  authDomain: normalizedAuthDomain,
+  projectId: firebaseConfig.projectId,
+  storageBucket: firebaseConfig.storageBucket,
+  messagingSenderId: firebaseConfig.messagingSenderId,
+  appId: firebaseConfig.appId,
+};
+
+const app = initializeApp(resolvedFirebaseConfig);
 
 // Pass explicit database ID from firebase-applet-config.json (never rely on default)
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = firebaseConfig.firestoreDatabaseId
+  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+  : getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

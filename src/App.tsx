@@ -744,16 +744,60 @@ export default function App() {
           }
         }
       } catch (err) {
-        console.warn('Cloud workspace sync notice:', err);
-        cloudLoadedUidRef.current = null;
+        console.warn('Cloud workspace sync notice (using localStorage account fallback):', err);
+        const fallbackLocal = loadAccountLocalSnapshot(user.uid);
+        const pendingPaidFallback =
+          justPaidRedirectRef.current ||
+          localStorage.getItem(STORAGE_KEYS.pendingPaid) === 'true';
+        const fallbackIsPro = Boolean(fallbackLocal?.isPro || pendingPaidFallback);
+
+        if (fallbackLocal) {
+          setBrandState(fallbackLocal.brandState);
+          setSettings(fallbackLocal.settings);
+          setIsPro(fallbackIsPro);
+          setCreditsRemaining(fallbackLocal.creditsRemaining);
+          setActiveTool(fallbackLocal.activeTool);
+          setIsSampleMode(fallbackLocal.isSampleMode);
+          setVaultItems(fallbackLocal.vaultItems);
+          if (fallbackLocal.draftFlyer) {
+            writeStorageJson(STORAGE_KEYS.draftFlyer, fallbackLocal.draftFlyer, false);
+          }
+          if (fallbackLocal.draftInvoice) {
+            writeStorageJson(STORAGE_KEYS.draftInvoice, fallbackLocal.draftInvoice, false);
+          }
+          if (fallbackLocal.draftPromoQr) {
+            writeStorageJson(STORAGE_KEYS.draftPromoQr, fallbackLocal.draftPromoQr, false);
+          }
+          if (fallbackLocal.draftPricing) {
+            writeStorageJson(STORAGE_KEYS.draftPricing, fallbackLocal.draftPricing, false);
+          }
+          setDraftRevision((prev) => prev + 1);
+        } else if (pendingPaidFallback) {
+          setIsPro(true);
+          writeStorageString(STORAGE_KEYS.isPro, 'true', false);
+        }
+
+        if (pendingPaidFallback) {
+          justPaidRedirectRef.current = false;
+          setWelcomeToast({
+            visible: true,
+            title: 'Welcome to BizPilot Plus',
+            message:
+              'Your membership is unlocked on this device and will sync to the cloud automatically.',
+          });
+        }
+
+        cloudLoadedUidRef.current = user.uid;
         if (pendingUpgradeRef.current.active) {
           const pendingFeature = pendingUpgradeRef.current.featureLabel;
           pendingUpgradeRef.current = { active: false };
-          setCheckoutModal({
-            open: true,
-            reason: pendingFeature ? 'plus_feature' : 'upgrade',
-            featureLabel: pendingFeature,
-          });
+          if (!fallbackIsPro) {
+            setCheckoutModal({
+              open: true,
+              reason: pendingFeature ? 'plus_feature' : 'upgrade',
+              featureLabel: pendingFeature,
+            });
+          }
         }
       } finally {
         setAuthReady(true);
