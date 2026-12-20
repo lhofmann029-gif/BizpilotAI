@@ -15,6 +15,7 @@ export const STORAGE_KEYS = {
   draftPricing: 'bizpilot_draft_pricing_v1',
   isSampleMode: 'bizpilot_sample_mode_v1',
   subscriberEmail: 'bizpilot_subscriber_email_v1',
+  pendingPaid: 'bizpilot_pending_paid_v1',
 } as const;
 
 export const SAVED_EVENT_NAME = 'bizpilot:saved';
@@ -209,4 +210,58 @@ export function parseAndValidateBackup(rawText: string): BizPilotBackupPayload {
     activeTool: parsed.activeTool,
     drafts: parsed.drafts,
   };
+}
+
+export interface AccountLocalSnapshot {
+  brandState: MultiBrandState;
+  isPro: boolean;
+  creditsRemaining: number;
+  creditResetMonth: string;
+  settings: AppSettings;
+  vaultItems: SavedVaultItem[];
+  activeTool: ToolId;
+  isSampleMode: boolean;
+  draftFlyer?: FlyerDraft | null;
+  draftInvoice?: InvoiceDraft | null;
+  draftPromoQr?: PromoQrDraft | null;
+  draftPricing?: PricingDraft | null;
+  updatedAt: string;
+}
+
+export function getAccountSnapshotKey(uid: string): string {
+  const safeUid = String(uid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  return `bizpilot_acct_${safeUid}_v1`;
+}
+
+export function saveAccountLocalSnapshot(uid: string, snapshot: AccountLocalSnapshot): void {
+  if (!uid) return;
+  try {
+    localStorage.setItem(getAccountSnapshotKey(uid), JSON.stringify(snapshot));
+  } catch {
+    // Retry without potentially large base64 poster images if quota is exceeded
+    try {
+      const compact: AccountLocalSnapshot = {
+        ...snapshot,
+        draftFlyer: snapshot.draftFlyer
+          ? { ...snapshot.draftFlyer, photoDataUrl: null, layers: [] }
+          : null,
+      };
+      localStorage.setItem(getAccountSnapshotKey(uid), JSON.stringify(compact));
+    } catch {
+      // Ignore storage quota errors gracefully
+    }
+  }
+}
+
+export function loadAccountLocalSnapshot(uid: string): AccountLocalSnapshot | null {
+  if (!uid) return null;
+  try {
+    const raw = localStorage.getItem(getAccountSnapshotKey(uid));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AccountLocalSnapshot>;
+    if (!parsed || typeof parsed !== 'object' || !parsed.brandState) return null;
+    return parsed as AccountLocalSnapshot;
+  } catch {
+    return null;
+  }
 }

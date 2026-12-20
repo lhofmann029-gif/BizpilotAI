@@ -1,0 +1,273 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =====================================================================
+    // Shared Security Primitives
+    // =====================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalMap(data, key) {
+      return !(key in data) || data[key] == null || data[key] is map;
+    }
+
+    function isValidToolId(toolId) {
+      return toolId is string
+        && toolId.size() <= 32
+        && toolId in [
+          'social',
+          'review',
+          'followup',
+          'ads',
+          'sop',
+          'prompt',
+          'studio',
+          'invoice',
+          'pricing',
+          'vault'
+        ];
+    }
+
+    function isValidVaultCategory(category) {
+      return category is string
+        && category.size() <= 40
+        && category in [
+          'Social Media',
+          'Review Replies',
+          'Lead Follow-Up',
+          'Ads & Offers',
+          'Staff SOPs',
+          'AI Prompts',
+          'Pricing & Profit'
+        ];
+    }
+
+    function isValidSettingsMap(s) {
+      return s is map
+        && s.keys().hasAll(['theme', 'cursorContrailEnabled'])
+        && s.keys().hasOnly(['theme', 'cursorContrailEnabled'])
+        && s.theme in ['dark', 'light']
+        && s.cursorContrailEnabled is bool;
+    }
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'isPro',
+          'creditsRemaining',
+          'creditResetMonth',
+          'activeBrandIndex',
+          'businessProfiles',
+          'settings',
+          'activeTool',
+          'isSampleMode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'isPro',
+          'creditsRemaining',
+          'creditResetMonth',
+          'activeBrandIndex',
+          'businessProfiles',
+          'settings',
+          'activeTool',
+          'isSampleMode',
+          'draftInvoice',
+          'draftPromoQr',
+          'draftPricing',
+          'draftFlyerMeta',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && isOptionalString(data, 'email', 200)
+        && data.isPro is bool
+        && data.creditsRemaining is int
+        && data.creditsRemaining >= 0
+        && data.creditsRemaining <= 5
+        && data.creditResetMonth is string
+        && data.creditResetMonth.size() == 7
+        && data.creditResetMonth.matches('^[0-9]{4}-[0-9]{2}$')
+        && data.activeBrandIndex is int
+        && data.activeBrandIndex >= 0
+        && data.activeBrandIndex <= 2
+        && data.businessProfiles is list
+        && data.businessProfiles.size() >= 1
+        && data.businessProfiles.size() <= 3
+        && data.businessProfiles[0] is map
+        && isValidSettingsMap(data.settings)
+        && isValidToolId(data.activeTool)
+        && data.isSampleMode is bool
+        && isOptionalMap(data, 'draftInvoice')
+        && isOptionalMap(data, 'draftPromoQr')
+        && isOptionalMap(data, 'draftPricing')
+        && isOptionalMap(data, 'draftFlyerMeta')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVaultItem(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'category',
+          'title',
+          'subtitle',
+          'content',
+          'businessName',
+          'createdAtIso',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'category',
+          'title',
+          'subtitle',
+          'content',
+          'businessName',
+          'createdAtIso',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidVaultCategory(data.category)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.subtitle is string
+        && data.subtitle.size() <= 240
+        && data.content is string
+        && data.content.size() <= 20000
+        && data.businessName is string
+        && data.businessName.size() <= 160
+        && data.createdAtIso is string
+        && data.createdAtIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =====================================================================
+    // Private User Workspace Document (/users/{userId})
+    // PII Isolation: strictly owner-only read/write, never listable.
+    // =====================================================================
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email',
+          'isPro',
+          'creditsRemaining',
+          'creditResetMonth',
+          'activeBrandIndex',
+          'businessProfiles',
+          'settings',
+          'activeTool',
+          'isSampleMode',
+          'draftInvoice',
+          'draftPromoQr',
+          'draftPricing',
+          'draftFlyerMeta',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // ===================================================================
+      // Saved Vault Subcollection (/users/{userId}/vault/{itemId})
+      // Master Gate: enforces parent /users/{userId} exists & matches owner
+      // ===================================================================
+      match /vault/{itemId} {
+        allow get: if isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidVaultItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidVaultItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'category',
+            'title',
+            'subtitle',
+            'content',
+            'businessName',
+            'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

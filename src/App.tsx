@@ -3,17 +3,24 @@
 // Live Stripe Payment Link URL (configured to redirect back with ?paid=true).
 // ============================================================================
 export const STRIPE_PAYMENT_LINK = 'https://buy.stripe.com/00w8wO77o9270eld9JfUQ01';
+const PRO_ACCESS_CODE = 'BIZPRO10';
+const GUEST_PREVIEW_SESSION_KEY = 'bizpilot_guest_preview_v1';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   Bookmark,
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
+  Cloud,
   FileText,
+  Home,
   Image as ImageIcon,
   Lock,
+  LogOut,
   Menu,
   MessageSquareQuote,
   QrCode,
@@ -22,6 +29,7 @@ import {
   Sparkles,
   Terminal,
   TrendingUp,
+  User as UserIcon,
   X,
 } from 'lucide-react';
 import type {
@@ -35,19 +43,38 @@ import type {
 import { EMPTY_PROFILE, SAMPLE_PROFILE } from './presets';
 import {
   buildFullBackupObject,
+  loadAccountLocalSnapshot,
   readStorageJson,
+  saveAccountLocalSnapshot,
   SAVED_EVENT_NAME,
   STORAGE_KEYS,
   writeStorageJson,
   writeStorageString,
   type BizPilotBackupPayload,
+  type FlyerDraft,
+  type InvoiceDraft,
+  type PricingDraft,
+  type PromoQrDraft,
 } from './utils/storage';
+import { auth, testConnection } from './utils/firebase';
+import {
+  clearAllVaultItemsInCloud,
+  deleteVaultItemFromCloud,
+  loadUserCloudState,
+  saveUserCloudState,
+  saveVaultItemToCloud,
+  stripFlyerDraftForCloud,
+  type CloudWorkspacePayload,
+} from './utils/cloudSync';
 import { BrandLogo } from './components/BrandLogo';
 import { CursorAuroraCanvas } from './components/CursorAuroraCanvas';
 import { BusinessProfileBar } from './components/BusinessProfileBar';
 import { SavedVault } from './components/SavedVault';
 import { SettingsModal } from './components/SettingsModal';
 import { StripeModal } from './components/StripeModal';
+import { AuthModal, type AuthSuccessInfo } from './components/AuthModal';
+import { WelcomeLandingPage } from './components/WelcomeLandingPage';
+import { WelcomeHomeView } from './components/WelcomeHomeView';
 import { SocialEngineTool } from './components/tools/SocialEngineTool';
 import { ReviewResponderTool } from './components/tools/ReviewResponderTool';
 import { LeadFollowUpTool } from './components/tools/LeadFollowUpTool';
@@ -246,11 +273,39 @@ function loadInitialActiveTool(): ToolId {
 
 export default function App() {
   const [activeTool, setActiveTool] = useState<ToolId>(() => loadInitialActiveTool());
+  const [showHome, setShowHome] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [draftRevision, setDraftRevision] = useState(0);
+  const [draftSyncTick, setDraftSyncTick] = useState(0);
   const [justSavedPulse, setJustSavedPulse] = useState(false);
+  const [cloudSyncedPulse, setCloudSyncedPulse] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [guestPreview, setGuestPreview] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem(GUEST_PREVIEW_SESSION_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [authModal, setAuthModal] = useState<{
+    open: boolean;
+    tab: 'signup' | 'login';
+    message: string | null;
+  }>({ open: false, tab: 'signup', message: null });
+
   const isHydratedRef = useRef(false);
+  const cloudLoadedUidRef = useRef<string | null>(null);
+  const cloudSaveTimerRef = useRef<number | null>(null);
+  const pendingUpgradeRef = useRef<{ active: boolean; featureLabel?: string }>({
+    active: false,
+  });
+  const pendingSignUpBusinessNameRef = useRef<string | null>(null);
+  const justPaidRedirectRef = useRef(false);
+  const guestPromptShownRef = useRef(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [settings, setSettings] = useState<AppSettings>(() => loadInitialSettings());
 
@@ -286,7 +341,7 @@ export default function App() {
     }
   });
 
-  const [setupOpenSignal] = useState(0);
+  const [setupOpenSignal, setSetupOpenSignal] = useState(0);
 
   const [brandState, setBrandState] = useState<MultiBrandState>(() =>
     loadInitialMultiBrands()
@@ -318,9 +373,8 @@ export default function App() {
   const [checkoutModal, setCheckoutModal] = useState<{
     open: boolean;
     reason: 'credits_exhausted' | 'plus_feature' | 'upgrade';
-    initialView?: 'checkout' | 'restore';
     featureLabel?: string;
-  }>({ open: false, reason: 'upgrade', initialView: 'checkout' });
+  }>({ open: false, reason: 'upgrade' });
 
   const [welcomeToast, setWelcomeToast] = useState<{
     visible: boolean;
@@ -328,27 +382,385 @@ export default function App() {
     message: string;
   } | null>(null);
 
-  // Automatic unlock if URL contains ?paid=true from Stripe redirect
+  const buildCloudPayload = useCallback(
+    (overrides?: Partial<CloudWorkspacePayload>): CloudWorkspacePayload => {
+      const localFlyer = readStorageJson<FlyerDraft | null>(STORAGE_KEYS.draftFlyer, null);
+      const localInvoice = readStorageJson<InvoiceDraft | null>(STORAGE_KEYS.draftInvoice, null);
+      const localPromoQr = readStorageJson<PromoQrDraft | null>(STORAGE_KEYS.draftPromoQr, null);
+      const localPricing = readStorageJson<PricingDraft | null>(STORAGE_KEYS.draftPricing, null);
+
+      return {
+        isPro,
+        creditsRemaining,
+        creditResetMonth:
+          localStorage.getItem(STORAGE_KEYS.creditResetMonth) || getCurrentYearMonth(),
+        activeBrandIndex: brandState.activeIndex,
+        businessProfiles: brandState.profiles,
+        settings,
+        activeTool,
+        isSampleMode,
+        draftInvoice: localInvoice,
+        draftPromoQr: localPromoQr,
+        draftPricing: localPricing,
+        draftFlyerMeta: stripFlyerDraftForCloud(localFlyer),
+        ...overrides,
+      };
+    },
+    [isPro, creditsRemaining, brandState, settings, activeTool, isSampleMode]
+  );
+
+  // Close account dropdown menu when clicking outside or pressing Escape
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUserMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [userMenuOpen]);
+
+  // Verify Firestore connectivity gently on boot
+  useEffect(() => {
+    void testConnection();
+  }, []);
+
+  // Detect ?paid=true redirect from Stripe Checkout immediately and clean the URL
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('paid') === 'true') {
+      justPaidRedirectRef.current = true;
       setIsPro(true);
       try {
         localStorage.setItem(STORAGE_KEYS.isPro, 'true');
+        localStorage.setItem(STORAGE_KEYS.pendingPaid, 'true');
       } catch {
         // ignore storage errors
       }
-      setWelcomeToast({
-        visible: true,
-        title: 'Welcome to BizPilot Plus',
-        message:
-          'Your membership is active. Unlimited AI generations, Graphic Studio, and PDF Invoices are unlocked.',
-      });
       params.delete('paid');
       const remainingQuery = params.toString();
       const nextUrl = `${window.location.pathname}${remainingQuery ? `?${remainingQuery}` : ''}${window.location.hash}`;
       window.history.replaceState({}, '', nextUrl);
     }
+  }, []);
+
+  // Latest-state ref so onAuthStateChanged can migrate guest data without stale closures
+  const latestLocalStateRef = useRef({
+    brandState,
+    settings,
+    isPro,
+    creditsRemaining,
+    activeTool,
+    isSampleMode,
+    vaultItems,
+  });
+  useEffect(() => {
+    latestLocalStateRef.current = {
+      brandState,
+      settings,
+      isPro,
+      creditsRemaining,
+      activeTool,
+      isSampleMode,
+      vaultItems,
+    };
+  }, [brandState, settings, isPro, creditsRemaining, activeTool, isSampleMode, vaultItems]);
+
+  // Subscribe to Firebase Auth & hydrate user's cloud workspace under their uid
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setCurrentUser(user);
+
+      if (!user) {
+        cloudLoadedUidRef.current = null;
+        if (cloudSaveTimerRef.current) {
+          window.clearTimeout(cloudSaveTimerRef.current);
+          cloudSaveTimerRef.current = null;
+        }
+        setAuthReady(true);
+
+        if (justPaidRedirectRef.current) {
+          justPaidRedirectRef.current = false;
+          setWelcomeToast({
+            visible: true,
+            title: 'Welcome to BizPilot Plus',
+            message:
+              'Plus is unlocked on this device. Sign in or create a free account to save it permanently across all devices.',
+          });
+        }
+        return;
+      }
+
+      try {
+        const pendingPaid =
+          justPaidRedirectRef.current ||
+          localStorage.getItem(STORAGE_KEYS.pendingPaid) === 'true';
+        const acctLocal = loadAccountLocalSnapshot(user.uid);
+        const loaded = await loadUserCloudState(user.uid);
+        const snap = latestLocalStateRef.current;
+
+        const localFlyer =
+          acctLocal?.draftFlyer ?? readStorageJson<FlyerDraft | null>(STORAGE_KEYS.draftFlyer, null);
+        const localInvoice =
+          acctLocal?.draftInvoice ?? readStorageJson<InvoiceDraft | null>(STORAGE_KEYS.draftInvoice, null);
+        const localPromoQr =
+          acctLocal?.draftPromoQr ?? readStorageJson<PromoQrDraft | null>(STORAGE_KEYS.draftPromoQr, null);
+        const localPricing =
+          acctLocal?.draftPricing ?? readStorageJson<PricingDraft | null>(STORAGE_KEYS.draftPricing, null);
+
+        let effectiveIsPro = false;
+
+        if (!loaded.exists || !loaded.workspace) {
+          effectiveIsPro = Boolean(acctLocal?.isPro || snap.isPro || pendingPaid);
+          const signUpBizName = String(
+            pendingSignUpBusinessNameRef.current || user.displayName || ''
+          ).trim();
+          pendingSignUpBusinessNameRef.current = null;
+
+          let initialBrands: MultiBrandState = acctLocal?.brandState ?? snap.brandState;
+          let initialSampleMode = acctLocal ? acctLocal.isSampleMode : snap.isSampleMode;
+
+          if (!acctLocal && signUpBizName) {
+            initialBrands = {
+              profiles: [
+                { ...EMPTY_PROFILE, businessName: signUpBizName },
+                { ...EMPTY_PROFILE },
+                { ...EMPTY_PROFILE },
+              ],
+              activeIndex: 0,
+            };
+            initialSampleMode = false;
+          }
+
+          const currentMonth = getCurrentYearMonth();
+          const initialCredits = acctLocal
+            ? acctLocal.creditResetMonth === currentMonth
+              ? acctLocal.creditsRemaining
+              : MONTHLY_FREE_CREDITS
+            : snap.creditsRemaining;
+          const initialVault = acctLocal?.vaultItems ?? snap.vaultItems;
+          const initialSettings = acctLocal?.settings ?? snap.settings;
+          const initialTool = acctLocal?.activeTool ?? snap.activeTool;
+
+          const initialPayload: CloudWorkspacePayload = {
+            isPro: effectiveIsPro,
+            creditsRemaining: initialCredits,
+            creditResetMonth: currentMonth,
+            activeBrandIndex: initialBrands.activeIndex,
+            businessProfiles: initialBrands.profiles,
+            settings: initialSettings,
+            activeTool: initialTool,
+            isSampleMode: initialSampleMode,
+            draftInvoice: localInvoice,
+            draftPromoQr: localPromoQr,
+            draftPricing: localPricing,
+            draftFlyerMeta: stripFlyerDraftForCloud(localFlyer),
+          };
+
+          await saveUserCloudState(user.uid, user.email, initialPayload, false);
+
+          if (initialVault.length > 0) {
+            await Promise.all(
+              initialVault.slice(0, 100).map((item) => saveVaultItemToCloud(user.uid, item))
+            );
+          }
+
+          writeStorageJson(STORAGE_KEYS.multiBrands, initialBrands, false);
+          if (initialBrands.profiles[0]) {
+            writeStorageJson(STORAGE_KEYS.profileLegacy, initialBrands.profiles[0], false);
+          }
+          writeStorageJson(STORAGE_KEYS.settings, initialSettings, false);
+          writeStorageString(STORAGE_KEYS.isPro, String(effectiveIsPro), false);
+          writeStorageString(STORAGE_KEYS.creditsRemaining, String(initialCredits), false);
+          writeStorageString(STORAGE_KEYS.creditResetMonth, currentMonth, false);
+          writeStorageString(STORAGE_KEYS.activeTool, initialTool, false);
+          writeStorageString(STORAGE_KEYS.isSampleMode, String(initialSampleMode), false);
+          writeStorageJson(STORAGE_KEYS.vault, initialVault, false);
+
+          if (localInvoice) writeStorageJson(STORAGE_KEYS.draftInvoice, localInvoice, false);
+          if (localPromoQr) writeStorageJson(STORAGE_KEYS.draftPromoQr, localPromoQr, false);
+          if (localPricing) writeStorageJson(STORAGE_KEYS.draftPricing, localPricing, false);
+          if (localFlyer) writeStorageJson(STORAGE_KEYS.draftFlyer, localFlyer, false);
+
+          setBrandState(initialBrands);
+          setSettings(initialSettings);
+          setIsPro(effectiveIsPro);
+          setCreditsRemaining(initialCredits);
+          setActiveTool(initialTool);
+          setIsSampleMode(initialSampleMode);
+          setVaultItems(initialVault);
+          setDraftRevision((prev) => prev + 1);
+
+          saveAccountLocalSnapshot(user.uid, {
+            brandState: initialBrands,
+            isPro: effectiveIsPro,
+            creditsRemaining: initialCredits,
+            creditResetMonth: currentMonth,
+            settings: initialSettings,
+            vaultItems: initialVault,
+            activeTool: initialTool,
+            isSampleMode: initialSampleMode,
+            draftFlyer: localFlyer,
+            draftInvoice: localInvoice,
+            draftPromoQr: localPromoQr,
+            draftPricing: localPricing,
+            updatedAt: new Date().toISOString(),
+          });
+
+          if (pendingPaid) {
+            try {
+              localStorage.removeItem(STORAGE_KEYS.pendingPaid);
+            } catch {
+              // ignore storage errors
+            }
+          }
+        } else {
+          const ws = loaded.workspace;
+          effectiveIsPro = Boolean(ws.isPro || acctLocal?.isPro || pendingPaid);
+          const currentMonth = getCurrentYearMonth();
+          const credits =
+            ws.creditResetMonth === currentMonth ? ws.creditsRemaining : MONTHLY_FREE_CREDITS;
+
+          const nextBrands: MultiBrandState = {
+            profiles: ws.businessProfiles,
+            activeIndex: ws.activeBrandIndex,
+          };
+
+          const resolvedInvoice = ws.draftInvoice ?? localInvoice ?? null;
+          const resolvedPromoQr = ws.draftPromoQr ?? localPromoQr ?? null;
+          const resolvedPricing = ws.draftPricing ?? localPricing ?? null;
+          const resolvedFlyer: FlyerDraft | null = ws.draftFlyerMeta
+            ? {
+                ...ws.draftFlyerMeta,
+                photoDataUrl: localFlyer?.photoDataUrl ?? null,
+                layers: localFlyer?.layers ?? [],
+              }
+            : localFlyer ?? null;
+
+          writeStorageJson(STORAGE_KEYS.multiBrands, nextBrands, false);
+          if (ws.businessProfiles[0]) {
+            writeStorageJson(STORAGE_KEYS.profileLegacy, ws.businessProfiles[0], false);
+          }
+          writeStorageJson(STORAGE_KEYS.settings, ws.settings, false);
+          writeStorageString(STORAGE_KEYS.isPro, String(effectiveIsPro), false);
+          writeStorageString(STORAGE_KEYS.creditsRemaining, String(credits), false);
+          writeStorageString(STORAGE_KEYS.creditResetMonth, currentMonth, false);
+          writeStorageString(STORAGE_KEYS.activeTool, ws.activeTool, false);
+          writeStorageString(STORAGE_KEYS.isSampleMode, String(ws.isSampleMode), false);
+          writeStorageJson(STORAGE_KEYS.vault, loaded.vaultItems, false);
+
+          if (resolvedInvoice) writeStorageJson(STORAGE_KEYS.draftInvoice, resolvedInvoice, false);
+          if (resolvedPromoQr) writeStorageJson(STORAGE_KEYS.draftPromoQr, resolvedPromoQr, false);
+          if (resolvedPricing) writeStorageJson(STORAGE_KEYS.draftPricing, resolvedPricing, false);
+          if (resolvedFlyer) writeStorageJson(STORAGE_KEYS.draftFlyer, resolvedFlyer, false);
+
+          setBrandState(nextBrands);
+          setSettings(ws.settings);
+          setIsPro(effectiveIsPro);
+          setCreditsRemaining(credits);
+          setActiveTool(ws.activeTool);
+          setIsSampleMode(ws.isSampleMode);
+          setVaultItems(loaded.vaultItems);
+          setDraftRevision((prev) => prev + 1);
+
+          saveAccountLocalSnapshot(user.uid, {
+            brandState: nextBrands,
+            isPro: effectiveIsPro,
+            creditsRemaining: credits,
+            creditResetMonth: currentMonth,
+            settings: ws.settings,
+            vaultItems: loaded.vaultItems,
+            activeTool: ws.activeTool,
+            isSampleMode: ws.isSampleMode,
+            draftFlyer: resolvedFlyer,
+            draftInvoice: resolvedInvoice,
+            draftPromoQr: resolvedPromoQr,
+            draftPricing: resolvedPricing,
+            updatedAt: new Date().toISOString(),
+          });
+
+          if (pendingPaid || effectiveIsPro !== ws.isPro || ws.creditResetMonth !== currentMonth) {
+            await saveUserCloudState(
+              user.uid,
+              user.email,
+              {
+                ...ws,
+                isPro: effectiveIsPro,
+                creditsRemaining: credits,
+                creditResetMonth: currentMonth,
+              },
+              true
+            );
+          }
+          if (pendingPaid) {
+            try {
+              localStorage.removeItem(STORAGE_KEYS.pendingPaid);
+            } catch {
+              // ignore storage errors
+            }
+          }
+        }
+
+        cloudLoadedUidRef.current = user.uid;
+        setGuestPreview(false);
+        try {
+          sessionStorage.removeItem(GUEST_PREVIEW_SESSION_KEY);
+        } catch {
+          // ignore storage errors
+        }
+        setCloudSyncedPulse(true);
+        window.setTimeout(() => setCloudSyncedPulse(false), 1800);
+
+        if (pendingPaid) {
+          justPaidRedirectRef.current = false;
+          setWelcomeToast({
+            visible: true,
+            title: 'Welcome to BizPilot Plus',
+            message: `Your membership is active and saved permanently to ${user.email || 'your account'}.`,
+          });
+        } else if (pendingUpgradeRef.current.active) {
+          const pendingFeature = pendingUpgradeRef.current.featureLabel;
+          pendingUpgradeRef.current = { active: false };
+          if (effectiveIsPro) {
+            setWelcomeToast({
+              visible: true,
+              title: 'BizPilot Plus Already Active',
+              message: `Welcome back! Your Plus membership is unlocked on ${user.email || 'this account'}.`,
+            });
+          } else {
+            setCheckoutModal({
+              open: true,
+              reason: pendingFeature ? 'plus_feature' : 'upgrade',
+              featureLabel: pendingFeature,
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('Cloud workspace sync notice:', err);
+        cloudLoadedUidRef.current = null;
+        if (pendingUpgradeRef.current.active) {
+          const pendingFeature = pendingUpgradeRef.current.featureLabel;
+          pendingUpgradeRef.current = { active: false };
+          setCheckoutModal({
+            open: true,
+            reason: pendingFeature ? 'plus_feature' : 'upgrade',
+            featureLabel: pendingFeature,
+          });
+        }
+      } finally {
+        setAuthReady(true);
+      }
+    });
+
+    return () => unsubscribe();
   }, []);
 
   // Auto-dismiss welcome toast gently after 8 seconds
@@ -363,6 +775,7 @@ export default function App() {
     let pulseTimer: number | undefined;
     const handleSaved = () => {
       setJustSavedPulse(true);
+      setDraftSyncTick((prev) => prev + 1);
       if (pulseTimer) window.clearTimeout(pulseTimer);
       pulseTimer = window.setTimeout(() => setJustSavedPulse(false), 1600);
     };
@@ -391,6 +804,66 @@ export default function App() {
     writeStorageString(STORAGE_KEYS.activeTool, activeTool, false);
     writeStorageString(STORAGE_KEYS.isSampleMode, String(isSampleMode), false);
   }, [brandState, settings, vaultItems, isPro, creditsRemaining, activeTool, isSampleMode]);
+
+  // Account-keyed localStorage snapshot + debounced Firestore sync while signed in
+  useEffect(() => {
+    if (!authReady || !currentUser || cloudLoadedUidRef.current !== currentUser.uid) {
+      return;
+    }
+
+    const uid = currentUser.uid;
+    const email = currentUser.email;
+
+    saveAccountLocalSnapshot(uid, {
+      brandState,
+      isPro,
+      creditsRemaining,
+      creditResetMonth: getCurrentYearMonth(),
+      settings,
+      vaultItems,
+      activeTool,
+      isSampleMode,
+      draftFlyer: readStorageJson<FlyerDraft | null>(STORAGE_KEYS.draftFlyer, null),
+      draftInvoice: readStorageJson<InvoiceDraft | null>(STORAGE_KEYS.draftInvoice, null),
+      draftPromoQr: readStorageJson<PromoQrDraft | null>(STORAGE_KEYS.draftPromoQr, null),
+      draftPricing: readStorageJson<PricingDraft | null>(STORAGE_KEYS.draftPricing, null),
+      updatedAt: new Date().toISOString(),
+    });
+
+    if (cloudSaveTimerRef.current) {
+      window.clearTimeout(cloudSaveTimerRef.current);
+    }
+
+    cloudSaveTimerRef.current = window.setTimeout(() => {
+      const payload = buildCloudPayload();
+      void saveUserCloudState(uid, email, payload, true)
+        .then(() => {
+          setCloudSyncedPulse(true);
+          window.setTimeout(() => setCloudSyncedPulse(false), 1200);
+        })
+        .catch((err) => {
+          console.warn('Cloud auto-save skipped:', err);
+        });
+    }, 1200);
+
+    return () => {
+      if (cloudSaveTimerRef.current) {
+        window.clearTimeout(cloudSaveTimerRef.current);
+      }
+    };
+  }, [
+    authReady,
+    currentUser,
+    brandState,
+    settings,
+    vaultItems,
+    isPro,
+    creditsRemaining,
+    activeTool,
+    isSampleMode,
+    draftSyncTick,
+    buildCloudPayload,
+  ]);
 
   const handleUpdateSettings = (next: AppSettings) => {
     setSettings(next);
@@ -431,6 +904,15 @@ export default function App() {
   const handleExitSampleMode = () => {
     setIsSampleMode(false);
     writeStorageString(STORAGE_KEYS.isSampleMode, 'false', true);
+    if (!currentUser && !guestPromptShownRef.current) {
+      guestPromptShownRef.current = true;
+      setWelcomeToast({
+        visible: true,
+        title: 'Save your business to the cloud',
+        message:
+          'You are in Guest mode. Create a free account in the top-right to keep your business synced on every device.',
+      });
+    }
   };
 
   const handleSaveToVault = (item: {
@@ -451,6 +933,11 @@ export default function App() {
     const next = [newItem, ...vaultItems];
     setVaultItems(next);
     writeStorageJson(STORAGE_KEYS.vault, next, true);
+    if (currentUser && cloudLoadedUidRef.current === currentUser.uid) {
+      void saveVaultItemToCloud(currentUser.uid, newItem).catch((err) => {
+        console.warn('Cloud vault item save skipped:', err);
+      });
+    }
     return true;
   };
 
@@ -458,11 +945,22 @@ export default function App() {
     const next = vaultItems.filter((item) => item.id !== id);
     setVaultItems(next);
     writeStorageJson(STORAGE_KEYS.vault, next, true);
+    if (currentUser && cloudLoadedUidRef.current === currentUser.uid) {
+      void deleteVaultItemFromCloud(currentUser.uid, id).catch((err) => {
+        console.warn('Cloud vault delete skipped:', err);
+      });
+    }
   };
 
   const handleClearVault = () => {
+    const oldIds = vaultItems.map((item) => item.id);
     setVaultItems([]);
     writeStorageJson(STORAGE_KEYS.vault, [], true);
+    if (currentUser && cloudLoadedUidRef.current === currentUser.uid && oldIds.length > 0) {
+      void clearAllVaultItemsInCloud(currentUser.uid, oldIds).catch((err) => {
+        console.warn('Cloud vault clear skipped:', err);
+      });
+    }
   };
 
   const handleBeforeGenerate = (): boolean => {
@@ -490,15 +988,115 @@ export default function App() {
     writeStorageString(STORAGE_KEYS.creditsRemaining, String(nextCredits), true);
   };
 
-  const handleRestoreByEmail = (email: string) => {
+  const handleRedeemAccessCode = () => {
     setIsPro(true);
     writeStorageString(STORAGE_KEYS.isPro, 'true', true);
-    writeStorageString(STORAGE_KEYS.subscriberEmail, email, false);
-    setCheckoutModal({ open: false, reason: 'upgrade', initialView: 'checkout' });
+    if (currentUser && cloudLoadedUidRef.current === currentUser.uid) {
+      void saveUserCloudState(
+        currentUser.uid,
+        currentUser.email,
+        buildCloudPayload({ isPro: true }),
+        true
+      ).catch((err) => {
+        console.warn('Cloud Plus status update skipped:', err);
+      });
+    }
     setWelcomeToast({
       visible: true,
-      title: 'Welcome back to BizPilot Plus',
-      message: `Plus membership restored for ${email}. All tools are unlocked on this browser.`,
+      title: 'Welcome to BizPilot Plus',
+      message: currentUser?.email
+        ? `Promo code accepted and saved permanently to ${currentUser.email}.`
+        : 'Promo code accepted on this device. Sign in to sync Plus across all devices.',
+    });
+  };
+
+  const handleOpenAuth = (tab: 'signup' | 'login' = 'signup', message?: string) => {
+    pendingUpgradeRef.current = { active: false };
+    setAuthModal({
+      open: true,
+      tab,
+      message: message ?? null,
+    });
+  };
+
+  const handleContinueAsGuest = () => {
+    setGuestPreview(true);
+    setShowHome(true);
+    try {
+      sessionStorage.setItem(GUEST_PREVIEW_SESSION_KEY, 'true');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleAuthSuccess = (info?: AuthSuccessInfo) => {
+    setAuthModal((prev) => ({ ...prev, open: false }));
+    setGuestPreview(false);
+    setShowHome(true);
+    try {
+      sessionStorage.removeItem(GUEST_PREVIEW_SESSION_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    const enteredBizName = String(info?.businessName || '').trim();
+    if (info?.isNewSignUp && enteredBizName) {
+      pendingSignUpBusinessNameRef.current = enteredBizName;
+      // Also update immediately in case onAuthStateChanged already completed before onSuccess
+      if (auth.currentUser && cloudLoadedUidRef.current === auth.currentUser.uid) {
+        setBrandState((prev) => {
+          const updatedProfiles = prev.profiles.map((p, idx) =>
+            idx === 0 ? { ...p, businessName: enteredBizName } : p
+          );
+          return { ...prev, profiles: updatedProfiles, activeIndex: 0 };
+        });
+        setIsSampleMode(false);
+      }
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (cloudSaveTimerRef.current) {
+      window.clearTimeout(cloudSaveTimerRef.current);
+      cloudSaveTimerRef.current = null;
+    }
+    cloudLoadedUidRef.current = null;
+    setUserMenuOpen(false);
+    setGuestPreview(false);
+    try {
+      sessionStorage.removeItem(GUEST_PREVIEW_SESSION_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    try {
+      await signOut(auth);
+    } catch (err) {
+      console.warn('Sign out error:', err);
+    }
+    // Reset active screen state so private data never lingers on shared devices
+    const sampleBrands = createSampleBrandSlots();
+    setBrandState(sampleBrands);
+    setIsSampleMode(true);
+    setVaultItems([]);
+    setIsPro(false);
+    setCreditsRemaining(MONTHLY_FREE_CREDITS);
+    try {
+      localStorage.setItem(STORAGE_KEYS.isPro, 'false');
+      localStorage.removeItem(STORAGE_KEYS.pendingPaid);
+      localStorage.removeItem(STORAGE_KEYS.draftInvoice);
+      localStorage.removeItem(STORAGE_KEYS.draftPromoQr);
+      localStorage.removeItem(STORAGE_KEYS.draftPricing);
+      localStorage.removeItem(STORAGE_KEYS.draftFlyer);
+      localStorage.setItem(STORAGE_KEYS.multiBrands, JSON.stringify(sampleBrands));
+      localStorage.setItem(STORAGE_KEYS.vault, '[]');
+      localStorage.setItem(STORAGE_KEYS.isSampleMode, 'true');
+    } catch {
+      // ignore storage errors
+    }
+    setDraftRevision((prev) => prev + 1);
+    setWelcomeToast({
+      visible: true,
+      title: 'Signed out',
+      message: 'Your business profiles, drafts, and Plus membership stay safely saved in your account.',
     });
   };
 
@@ -573,31 +1171,98 @@ export default function App() {
     setTimeout(() => setJustSavedPulse(false), 1800);
   };
 
-  const openPlusUpgradeModal = (
-    featureLabel?: string,
-    initialView: 'checkout' | 'restore' = 'checkout'
-  ) => {
+  const openPlusUpgradeModal = (featureLabel?: string) => {
+    if (!currentUser) {
+      pendingUpgradeRef.current = { active: true, featureLabel };
+      setAuthModal({
+        open: true,
+        tab: 'signup',
+        message:
+          'Create your free account first so your Plus membership and business data stay saved across all your devices.',
+      });
+      return;
+    }
     setCheckoutModal({
       open: true,
       reason: featureLabel ? 'plus_feature' : 'upgrade',
-      initialView,
       featureLabel,
     });
   };
 
+  const selectHome = () => {
+    setShowHome(true);
+    setMobileMenuOpen(false);
+  };
+
   const selectTool = (toolId: ToolId) => {
+    setShowHome(false);
     setActiveTool(toolId);
     writeStorageString(STORAGE_KEYS.activeTool, toolId, false);
     setMobileMenuOpen(false);
   };
 
-  const activeNavMeta =
-    activeTool === 'vault'
+  const activeNavMeta = showHome
+    ? { label: 'Home', description: 'Quick start overview' }
+    : activeTool === 'vault'
       ? { label: 'Saved Vault', description: 'Bookmarked outputs & exports' }
       : TOOL_NAV_ITEMS.find((t) => t.id === activeTool) ?? TOOL_NAV_ITEMS[0];
 
   const coreTools = TOOL_NAV_ITEMS.filter((t) => !t.plusOnly);
   const plusTools = TOOL_NAV_ITEMS.filter((t) => t.plusOnly);
+
+  // Brief dark-blue session check screen so returning users never flash the login gate
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#040b18] text-slate-100 p-6">
+        <div className="relative flex items-center justify-center">
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 rounded-2xl bg-emerald-400/25 blur-xl scale-150 animate-pulse"
+          />
+          <BrandLogo
+            sizeClass="w-16 h-16"
+            className="relative rounded-2xl border-emerald-400/50 shadow-[0_0_28px_rgba(52,211,153,0.45)]"
+          />
+        </div>
+        <p className="mt-4 text-xs font-medium text-slate-300/90 tracking-wide">
+          Loading BizPilot AI...
+        </p>
+      </div>
+    );
+  }
+
+  // Welcoming Landing Page on arrival for signed-out visitors (unless Demo Preview is chosen)
+  if (!currentUser && !guestPreview) {
+    return (
+      <div className="relative min-h-screen bg-[#040b18] text-slate-50">
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 pointer-events-none overflow-hidden"
+        >
+          <div className="absolute -top-40 left-1/2 -translate-x-1/2 w-[820px] h-[480px] rounded-full bg-emerald-500/12 blur-[140px]" />
+          <div className="absolute bottom-[-140px] left-[8%] w-[560px] h-[420px] rounded-full bg-blue-600/16 blur-[150px]" />
+          <div className="absolute top-[34%] right-[-100px] w-[460px] h-[460px] rounded-full bg-cyan-500/10 blur-[140px]" />
+        </div>
+        <CursorAuroraCanvas enabled={settings.cursorContrailEnabled} theme="dark" />
+        <WelcomeLandingPage
+          onSignIn={() => setAuthModal({ open: true, tab: 'login', message: null })}
+          onStartFree={() => setAuthModal({ open: true, tab: 'signup', message: null })}
+          onTrySample={handleContinueAsGuest}
+        />
+        <AuthModal
+          isOpen={authModal.open}
+          variant="modal"
+          initialTab={authModal.tab}
+          contextMessage={authModal.message}
+          onClose={() => {
+            pendingUpgradeRef.current = { active: false };
+            setAuthModal((prev) => ({ ...prev, open: false }));
+          }}
+          onSuccess={handleAuthSuccess}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="relative min-h-screen text-slate-900 dark:text-slate-50 transition-colors duration-200 ease-out">
@@ -624,7 +1289,7 @@ export default function App() {
               href="#top"
               onClick={(e) => {
                 e.preventDefault();
-                selectTool('social');
+                selectHome();
               }}
               className="flex items-center gap-2 sm:gap-2.5 whitespace-nowrap shrink-0 group min-h-[44px]"
             >
@@ -638,19 +1303,32 @@ export default function App() {
             </a>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            {/* Subtle Saved Locally Indicator */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {/* Subtle Sync Status Indicator */}
             <span
               aria-live="polite"
-              title="All changes auto-save to your browser storage"
-              className={`hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-all duration-300 ease-out whitespace-nowrap shrink-0 ${
-                justSavedPulse
+              title={
+                currentUser
+                  ? 'Synced automatically to your cloud account'
+                  : 'Auto-saved to this browser'
+              }
+              className={`hidden xl:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-all duration-300 ease-out whitespace-nowrap shrink-0 ${
+                justSavedPulse || cloudSyncedPulse
                   ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border border-emerald-500/35'
                   : 'text-slate-500 dark:text-slate-400 bg-transparent border border-transparent'
               }`}
             >
-              <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-              <span>Saved locally</span>
+              {currentUser ? (
+                <>
+                  <Cloud className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                  <span>{cloudSyncedPulse ? 'Synced' : 'Cloud sync'}</span>
+                </>
+              ) : (
+                <>
+                  <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                  <span>Saved locally</span>
+                </>
+              )}
             </span>
 
             {isPro ? (
@@ -663,11 +1341,80 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => openPlusUpgradeModal()}
-                className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 min-h-[38px] sm:min-h-[34px] text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-full transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 min-h-[38px] sm:min-h-[34px] text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-full transition-all duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">Upgrade · $10/mo</span>
-                <span className="sm:hidden">Plus $10</span>
+                <span className="sm:hidden">Plus</span>
+              </button>
+            )}
+
+            {/* Account Sign In / Profile Pill */}
+            {currentUser ? (
+              <div ref={userMenuRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setUserMenuOpen((prev) => !prev)}
+                  aria-haspopup="menu"
+                  aria-expanded={userMenuOpen}
+                  className="inline-flex items-center gap-1.5 pl-1.5 pr-2 sm:pr-2.5 min-h-[38px] sm:min-h-[34px] rounded-full bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-all cursor-pointer"
+                >
+                  <span className="w-6 h-6 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center text-[11px] font-bold uppercase shrink-0">
+                    {(currentUser.email || 'U').charAt(0)}
+                  </span>
+                  <span className="hidden md:inline max-w-[140px] truncate">
+                    {currentUser.email || 'Account'}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                </button>
+
+                {userMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-60 rounded-xl glass-card border border-slate-200 dark:border-emerald-500/25 shadow-xl p-1.5 z-50 animate-enter"
+                  >
+                    <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800/80 mb-1">
+                      <p className="text-xs font-semibold text-slate-900 dark:text-slate-50 truncate">
+                        {currentUser.email}
+                      </p>
+                      <p className="flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">
+                        <Cloud className="w-3 h-3 shrink-0" />
+                        <span>{isPro ? 'BizPilot Plus · Synced' : 'Free Plan · Synced'}</span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        setSettingsOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer text-left"
+                    >
+                      <Settings className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Account &amp; Settings</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void handleSignOut()}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-red-600 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/50 cursor-pointer text-left"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Log Out</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleOpenAuth('login')}
+                className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 min-h-[38px] sm:min-h-[34px] text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 rounded-full transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <UserIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="hidden sm:inline">Sign In / Create Account</span>
+                <span className="sm:hidden">Sign In</span>
               </button>
             )}
 
@@ -676,8 +1423,8 @@ export default function App() {
               type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label="Open workspace settings"
-              title="Settings (Theme, Cursor & Backup)"
-              className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900/80 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/70 transition-all duration-200 ease-out cursor-pointer shrink-0"
+              title="Account & Settings (Theme, Promo Code & Backup)"
+              className="min-h-[38px] min-w-[38px] sm:min-h-[34px] sm:min-w-[34px] inline-flex items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900/80 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/70 transition-all duration-200 ease-out cursor-pointer shrink-0"
             >
               <Settings className="w-4 h-4" />
             </button>
@@ -689,13 +1436,30 @@ export default function App() {
           <aside className="hidden lg:flex lg:flex-col lg:w-64 xl:w-72 shrink-0 border-r border-slate-200 dark:border-emerald-500/15 bg-white/60 dark:bg-[#061124]/65 backdrop-blur-md px-4 py-6 justify-between transition-colors duration-200 ease-out no-print">
             <div className="space-y-6">
               <div>
+                <button
+                  type="button"
+                  onClick={selectHome}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-sm font-semibold transition-all duration-200 ease-out cursor-pointer mb-4 ${
+                    showHome
+                      ? 'bg-emerald-500/15 text-slate-950 dark:text-white border border-emerald-500/40'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-950 dark:hover:text-white border border-transparent'
+                  }`}
+                >
+                  <Home
+                    className={`w-4 h-4 shrink-0 ${
+                      showHome ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'
+                    }`}
+                  />
+                  <span>Home</span>
+                </button>
+
                 <p className="px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-400/85 mb-2">
                   Core AI Tools
                 </p>
                 <nav aria-label="Primary tools" className="space-y-1">
                   {coreTools.map((item) => {
                     const Icon = item.icon;
-                    const active = activeTool === item.id;
+                    const active = !showHome && activeTool === item.id;
                     return (
                       <button
                         key={item.id}
@@ -740,7 +1504,7 @@ export default function App() {
                 <nav aria-label="Plus exclusive tools" className="space-y-1">
                   {plusTools.map((item) => {
                     const Icon = item.icon;
-                    const active = activeTool === item.id;
+                    const active = !showHome && activeTool === item.id;
                     return (
                       <button
                         key={item.id}
@@ -790,7 +1554,7 @@ export default function App() {
                   type="button"
                   onClick={() => selectTool('vault')}
                   className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left transition-all duration-200 ease-out cursor-pointer ${
-                    activeTool === 'vault'
+                    !showHome && activeTool === 'vault'
                       ? 'bg-emerald-500/15 text-slate-950 dark:text-white border border-emerald-500/40'
                       : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-950 dark:hover:text-white border border-transparent'
                   }`}
@@ -798,7 +1562,7 @@ export default function App() {
                   <span className="flex items-center gap-3 text-sm font-semibold">
                     <Bookmark
                       className={`w-4 h-4 ${
-                        activeTool === 'vault'
+                        !showHome && activeTool === 'vault'
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : 'text-slate-400'
                       }`}
@@ -807,7 +1571,7 @@ export default function App() {
                   </span>
                   <span
                     className={`text-xs font-mono tabular-nums ${
-                      activeTool === 'vault'
+                      !showHome && activeTool === 'vault'
                         ? 'text-emerald-700 dark:text-emerald-300'
                         : 'text-slate-500 dark:text-slate-400'
                     }`}
@@ -860,10 +1624,15 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => openPlusUpgradeModal(undefined, 'restore')}
+                    onClick={() =>
+                      handleOpenAuth(
+                        'login',
+                        'Sign in to restore your BizPilot Plus membership and cloud workspace.'
+                      )
+                    }
                     className="w-full text-center text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
                   >
-                    Restore Purchase / Sign In
+                    {currentUser ? 'Manage Account' : 'Sign In / Restore Plus'}
                   </button>
                 </div>
               )}
@@ -897,9 +1666,26 @@ export default function App() {
                   </div>
 
                   <nav className="space-y-1">
+                    <button
+                      type="button"
+                      onClick={selectHome}
+                      className={`w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-sm font-semibold transition-all duration-200 ease-out ${
+                        showHome
+                          ? 'bg-emerald-500/15 text-slate-950 dark:text-white border border-emerald-500/40'
+                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                      }`}
+                    >
+                      <Home
+                        className={`w-4 h-4 shrink-0 ${
+                          showHome ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'
+                        }`}
+                      />
+                      <span>Home</span>
+                    </button>
+
                     {TOOL_NAV_ITEMS.map((item) => {
                       const Icon = item.icon;
-                      const active = activeTool === item.id;
+                      const active = !showHome && activeTool === item.id;
                       return (
                         <button
                           key={item.id}
@@ -932,7 +1718,7 @@ export default function App() {
                       type="button"
                       onClick={() => selectTool('vault')}
                       className={`w-full min-h-[44px] flex items-center justify-between px-3 py-2.5 rounded-lg text-left text-sm font-semibold transition-all duration-200 ease-out ${
-                        activeTool === 'vault'
+                        !showHome && activeTool === 'vault'
                           ? 'bg-emerald-500/15 text-slate-950 dark:text-white border border-emerald-500/40'
                           : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
                       }`}
@@ -940,7 +1726,7 @@ export default function App() {
                       <span className="flex items-center gap-3">
                         <Bookmark
                           className={`w-4 h-4 ${
-                            activeTool === 'vault'
+                            !showHome && activeTool === 'vault'
                               ? 'text-emerald-600 dark:text-emerald-400'
                               : 'text-slate-400'
                           }`}
@@ -976,11 +1762,14 @@ export default function App() {
                       type="button"
                       onClick={() => {
                         setMobileMenuOpen(false);
-                        openPlusUpgradeModal(undefined, 'restore');
+                        handleOpenAuth(
+                          'login',
+                          'Sign in to restore your BizPilot Plus membership and cloud workspace.'
+                        );
                       }}
                       className="w-full text-center text-xs text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
                     >
-                      Restore Purchase / Sign In
+                      {currentUser ? 'Account Settings' : 'Sign In / Restore Plus'}
                     </button>
                   </div>
                 )}
@@ -1025,7 +1814,24 @@ export default function App() {
               )}
             </div>
 
-            {/* Active Tool Viewport */}
+            {/* Active View Viewport (Guided Home Dashboard or Selected AI Tool) */}
+            {showHome ? (
+              <WelcomeHomeView
+                profile={activeProfile}
+                userDisplayName={currentUser?.displayName ?? null}
+                userEmail={currentUser?.email ?? null}
+                isGuestPreview={!currentUser}
+                isSampleMode={isSampleMode}
+                isPro={isPro}
+                creditsRemaining={creditsRemaining}
+                monthlyFreeCredits={MONTHLY_FREE_CREDITS}
+                vaultItems={vaultItems}
+                onNavigateTool={selectTool}
+                onOpenBusinessSetup={() => setSetupOpenSignal((prev) => prev + 1)}
+                onOpenUpgrade={() => openPlusUpgradeModal()}
+              />
+            ) : (
+              <>
             {activeTool === 'social' && (
               <SocialEngineTool
                 profile={activeProfile}
@@ -1131,6 +1937,8 @@ export default function App() {
                 onNavigateTool={selectTool}
               />
             )}
+              </>
+            )}
 
             {/* Crawlable Brand Positioning & FAQ Overview */}
             <footer
@@ -1200,28 +2008,56 @@ export default function App() {
         </div>
       </div>
 
-      {/* Settings Drawer / Modal (Theme Switcher + Liquid Cursor Contrail + Backup/Restore) */}
+      {/* Settings Drawer / Modal (Account, Theme, Cursor, Promo Code & Backup/Restore) */}
       <SettingsModal
         isOpen={settingsOpen}
         settings={settings}
+        userEmail={currentUser?.email ?? null}
+        isPro={isPro}
+        proAccessCode={PRO_ACCESS_CODE}
+        onRedeemAccessCode={handleRedeemAccessCode}
+        onOpenAuth={handleOpenAuth}
+        onSignOut={currentUser ? () => void handleSignOut() : undefined}
         onUpdateSettings={handleUpdateSettings}
         onDownloadBackup={handleDownloadBackup}
         onRestoreBackup={handleRestoreBackup}
         onClose={() => setSettingsOpen(false)}
       />
 
-      {/* Stripe Checkout & Restore Purchase Modal */}
+      {/* Stripe Checkout Modal */}
       <StripeModal
         isOpen={checkoutModal.open}
         reason={checkoutModal.reason}
         featureLabel={checkoutModal.featureLabel}
-        initialView={checkoutModal.initialView}
+        userEmail={currentUser?.email ?? null}
         stripePaymentLink={STRIPE_PAYMENT_LINK}
-        onClose={() =>
-          setCheckoutModal({ open: false, reason: 'upgrade', initialView: 'checkout' })
-        }
-        onRestoreByEmail={handleRestoreByEmail}
-        onOpenBackupRestore={() => setSettingsOpen(true)}
+        onClose={() => setCheckoutModal({ open: false, reason: 'upgrade' })}
+        onOpenSignIn={() => {
+          pendingUpgradeRef.current = {
+            active: !currentUser,
+            featureLabel: checkoutModal.featureLabel,
+          };
+          setAuthModal({
+            open: true,
+            tab: currentUser ? 'login' : 'signup',
+            message: currentUser
+              ? 'Switch to the account you want your BizPilot Plus membership attached to.'
+              : 'Create your free account first so your Plus membership and business data stay saved across all your devices.',
+          });
+        }}
+      />
+
+      {/* Account Sign Up / Log In Modal */}
+      <AuthModal
+        isOpen={authModal.open}
+        variant="modal"
+        initialTab={authModal.tab}
+        contextMessage={authModal.message}
+        onClose={() => {
+          pendingUpgradeRef.current = { active: false };
+          setAuthModal((prev) => ({ ...prev, open: false }));
+        }}
+        onSuccess={handleAuthSuccess}
       />
 
       {/* Welcome to BizPilot Plus Confirmation Toast */}

@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private per-user BizPilot AI account, subscription state, business profiles, drafts, and UI preferences synced across devices.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Owner email address from Firebase Auth."
+        },
+        "isPro": {
+          "type": "boolean",
+          "description": "Whether BizPilot Plus is active on this account."
+        },
+        "creditsRemaining": {
+          "type": "integer",
+          "description": "Remaining free monthly AI credits (0 to 5)."
+        },
+        "creditResetMonth": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "description": "Current YYYY-MM credit reset month."
+        },
+        "activeBrandIndex": {
+          "type": "integer",
+          "description": "Active business profile slot index (0 to 2)."
+        },
+        "businessProfiles": {
+          "type": "array",
+          "description": "Up to 3 BusinessProfile maps."
+        },
+        "settings": {
+          "type": "object",
+          "description": "UI settings map containing theme and cursorContrailEnabled."
+        },
+        "activeTool": {
+          "type": "string",
+          "maxLength": 32,
+          "enum": ["social", "review", "followup", "ads", "sop", "prompt", "studio", "invoice", "pricing", "vault"],
+          "description": "Last active workspace tool ID."
+        },
+        "isSampleMode": {
+          "type": "boolean",
+          "description": "Whether the account is still showing the sample demo business."
+        },
+        "draftInvoice": {
+          "type": "object",
+          "description": "Compact draft estimate/invoice document."
+        },
+        "draftPromoQr": {
+          "type": "object",
+          "description": "Compact draft promo & QR campaign fields."
+        },
+        "draftPricing": {
+          "type": "object",
+          "description": "Compact draft pricing strategist fields."
+        },
+        "draftFlyerMeta": {
+          "type": "object",
+          "description": "Compact flyer copy/layout/color metadata (excludes large base64 images)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of account document creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest cloud sync update."
+        }
+      },
+      "required": [
+        "uid",
+        "isPro",
+        "creditsRemaining",
+        "creditResetMonth",
+        "activeBrandIndex",
+        "businessProfiles",
+        "settings",
+        "activeTool",
+        "isSampleMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VaultItem": {
+      "title": "VaultItem",
+      "description": "A bookmarked AI output stored in a user's private Saved Vault subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 40,
+          "enum": [
+            "Social Media",
+            "Review Replies",
+            "Lead Follow-Up",
+            "Ads & Offers",
+            "Staff SOPs",
+            "AI Prompts",
+            "Pricing & Profit"
+          ],
+          "description": "Vault item category."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Short display title."
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Short context subtitle."
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 20000,
+          "description": "Saved text content."
+        },
+        "businessName": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Associated business name."
+        },
+        "createdAtIso": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "ISO date string for display sorting."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "category",
+        "title",
+        "subtitle",
+        "content",
+        "businessName",
+        "createdAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserAccount" },
+      "description": "Private user workspace document storing subscription status, credits, business profiles, compact drafts, and preferences."
+    },
+    "/users/{userId}/vault/{itemId}": {
+      "schema": { "$ref": "VaultItem" },
+      "description": "User-owned Saved Vault subcollection items."
+    }
+  }
+}
