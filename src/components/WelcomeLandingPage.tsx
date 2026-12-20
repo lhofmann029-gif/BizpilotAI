@@ -1,4 +1,16 @@
-import { ArrowRight, Check, Play } from 'lucide-react';
+import { useState } from 'react';
+import {
+  ArrowRight,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  ClipboardCheck,
+  FileText,
+  Image as ImageIcon,
+  MessageSquareQuote,
+  Play,
+  TrendingUp,
+} from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
 interface WelcomeLandingPageProps {
@@ -44,11 +56,86 @@ const PLUS_FEATURES = [
   'Multi-Brand Switcher for up to 3 local businesses',
 ];
 
+const SEO_TOOL_BREAKDOWNS = [
+  {
+    title: 'AI Video-to-Reels & TikTok Hook Generator',
+    description:
+      'Upload a short behind-the-scenes clip or describe what happened on the job to get scroll-stopping opening hooks, local Instagram and TikTok captions, trending hashtags, and clear calls to action built for your exact city and service.',
+    icon: CalendarDays,
+    outcome: 'Post consistent short-form video without staring at a blank screen.',
+  },
+  {
+    title: 'Automated Google Business Review Responder',
+    description:
+      'Turn every 5-star review or tough piece of customer feedback into three polished replies—Short, Warm, and SEO-focused—that protect your reputation and weave local search keywords naturally into your Google Business Profile.',
+    icon: MessageSquareQuote,
+    outcome: 'Reply faster and strengthen local Google Maps visibility.',
+  },
+  {
+    title: 'Smart Profit Margin & 3-Tier Pricing Calculator',
+    description:
+      'Enter your supply costs, labor hours, and target margin to see profitable pricing instantly, then generate Good, Better, and Best service menus with anchor pricing, upsell offers, and clear scripts for explaining your rates.',
+    icon: TrendingUp,
+    outcome: 'Stop underpricing services and protect your take-home margin.',
+  },
+  {
+    title: 'Local Promo Flyer & QR Code Maker',
+    description:
+      'Launch neighborhood specials, seasonal offers, and referral cards with live scannable QR codes, custom poster layouts, photo layers, and color matching—ready to download as high-resolution PNG graphics for print or social.',
+    icon: ImageIcon,
+    outcome: 'Turn storefront traffic and social posts into booked appointments.',
+  },
+  {
+    title: 'Instant PDF Invoice & Estimate Generator',
+    description:
+      'Build clean, itemized quotes, service estimates, and invoices with automatic subtotals, discounts, tax rates, and your saved business details, then export crisp print-ready PDFs straight from your phone or laptop.',
+    icon: FileText,
+    outcome: 'Send professional quotes fast and look established on every job.',
+  },
+  {
+    title: 'Small Business SOP & Checklist Builder',
+    description:
+      'Document opening and closing routines, cleaning checklists, onboarding guides, and customer phone scripts tailored to your team roles and service standards so jobs get done right every time—even when you step away.',
+    icon: ClipboardCheck,
+    outcome: 'Train staff faster and keep quality consistent across shifts.',
+  },
+];
+
+const LANDING_FAQS = [
+  {
+    question: 'What is the best free AI tool for small business marketing?',
+    answer:
+      'BizPilot AI (PilotBiz) is a free-to-start all-in-one AI marketing workspace built specifically for local and small businesses. You save your business name, city, services, and tone once, then generate tailored Reels hooks, Google review replies, promo flyers, QR campaigns, follow-up texts, and staff checklists with 5 free AI credits every month.',
+  },
+  {
+    question: 'How do I generate Instagram Reels hooks from a raw video?',
+    answer:
+      'Open the Video-to-Reels & TikTok Hook Generator inside BizPilot AI, upload a short video clip or describe what happens in it, and click Generate. You immediately receive scroll-stopping on-screen text hooks, caption variations tailored to your brand voice, local hashtags, and a suggested call to action.',
+  },
+  {
+    question: 'How do I reply to negative Google reviews professionally?',
+    answer:
+      'Paste any customer review into the Automated Google Business Review Responder to get three ready-to-post options—Short, Warm, and SEO-focused. Each reply stays calm, addresses the feedback professionally, reinforces your local reputation, and naturally includes relevant city and service keywords.',
+  },
+  {
+    question: 'How should a small business price its services for profit?',
+    answer:
+      'Start by covering direct supply costs, labor hours, and overhead before applying your target profit margin. BizPilot AI\'s Smart Profit Margin & 3-Tier Pricing Calculator computes your break-even and recommended price live, then builds Good, Better, and Best service packages with charm pricing and upsell ideas.',
+  },
+  {
+    question: 'How much does BizPilot AI cost?',
+    answer:
+      'BizPilot AI is free to start with 5 monthly AI credits across all core tools, plus unlimited use of the Profit Margin Calculator and QR Code Generator. BizPilot Plus is $10/month (cancel anytime) and unlocks unlimited AI generations, the Promo Flyer & Social Graphic Studio, printable PDF invoices and estimates, 1-Click AI Refine, and up to 3 business profiles.',
+  },
+];
+
 export function WelcomeLandingPage({
   onSignIn,
   onStartFree,
   onTrySample,
 }: WelcomeLandingPageProps) {
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+
   return (
     <div className="relative z-10 min-h-screen flex flex-col text-slate-50">
       {/* Clean 3-Zone Top Bar */}
@@ -77,10 +164,22 @@ export function WelcomeLandingPage({
             How It Works
           </a>
           <a
+            href="#tools"
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            Tools
+          </a>
+          <a
             href="#plans"
             className="hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             Plans
+          </a>
+          <a
+            href="#faq"
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            FAQ
           </a>
         </nav>
 
@@ -191,6 +290,53 @@ export function WelcomeLandingPage({
           </div>
         </section>
 
+        {/* Built for Every Local & Small Business — Crawlable SEO Tool Breakdowns */}
+        <section
+          id="tools"
+          aria-labelledby="seo-tools-heading"
+          className="py-12 sm:py-16 border-t border-white/10"
+        >
+          <div className="max-w-2xl mb-8 sm:mb-10">
+            <h2
+              id="seo-tools-heading"
+              className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white [text-wrap:balance]"
+            >
+              Built for Every Local &amp; Small Business
+            </h2>
+            <p className="mt-2.5 text-sm sm:text-base text-slate-300/90 leading-relaxed">
+              Whether you run a detailing shop, salon, bakery, contracting crew, dental clinic, or neighborhood studio, BizPilot AI (PilotBiz) gives you practical tools for marketing, customer reviews, pricing, flyers, invoices, and staff training.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
+            {SEO_TOOL_BREAKDOWNS.map((tool) => {
+              const Icon = tool.icon;
+              return (
+                <article
+                  key={tool.title}
+                  className="rounded-2xl p-6 bg-[#071329]/75 backdrop-blur-md border border-slate-700/60 hover:border-emerald-400/35 transition-colors duration-200 flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-3">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-500/12 border border-emerald-400/25 text-emerald-300 flex items-center justify-center shrink-0">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <h3 className="font-display text-lg font-bold text-white">
+                      {tool.title}
+                    </h3>
+                    <p className="text-sm text-slate-300/90 leading-relaxed">
+                      {tool.description}
+                    </p>
+                  </div>
+
+                  <p className="pt-3 border-t border-white/10 text-xs font-medium text-emerald-300">
+                    {tool.outcome}
+                  </p>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
         {/* Free vs. BizPilot Plus ($10/mo) Comparison */}
         <section
           id="plans"
@@ -285,6 +431,66 @@ export function WelcomeLandingPage({
                 <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
             </div>
+          </div>
+        </section>
+
+        {/* Interactive FAQ Accordion (Exact Match with FAQPage JSON-LD Schema) */}
+        <section
+          id="faq"
+          aria-labelledby="faq-heading"
+          className="py-12 sm:py-16 border-t border-white/10"
+        >
+          <div className="max-w-xl mb-8 sm:mb-10">
+            <h2
+              id="faq-heading"
+              className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white"
+            >
+              Frequently Asked Questions
+            </h2>
+            <p className="mt-2 text-sm sm:text-base text-slate-300/90 leading-relaxed">
+              Quick answers about using BizPilot AI for Reels hooks, Google review replies, profitable pricing, and monthly plans.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-700/70 bg-[#071329]/80 backdrop-blur-md divide-y divide-slate-700/60 overflow-hidden">
+            {LANDING_FAQS.map((item, idx) => {
+              const isOpen = openFaqIndex === idx;
+              const panelId = `faq-panel-${idx}`;
+              const triggerId = `faq-trigger-${idx}`;
+              return (
+                <div key={item.question}>
+                  <h3>
+                    <button
+                      id={triggerId}
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={panelId}
+                      onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                      className="w-full px-5 sm:px-7 py-5 text-left flex items-center justify-between gap-4 hover:bg-white/[0.03] transition-colors duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400"
+                    >
+                      <span className="text-sm sm:text-base font-semibold text-white">
+                        {item.question}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-emerald-400 shrink-0 transition-transform duration-200 ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                  </h3>
+                  {isOpen && (
+                    <div
+                      id={panelId}
+                      role="region"
+                      aria-labelledby={triggerId}
+                      className="px-5 sm:px-7 pb-5 text-sm text-slate-300/95 leading-relaxed max-w-3xl"
+                    >
+                      {item.answer}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </section>
       </main>

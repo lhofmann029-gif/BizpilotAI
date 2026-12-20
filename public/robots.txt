@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://ais-pre-2yuuigcyu35rbrr4umc3ri-580149974599.us-east1.run.app/sitemap.xml
+Sitemap: https://pilotbiz.site/sitemap.xml

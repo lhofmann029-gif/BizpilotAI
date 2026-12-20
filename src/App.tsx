@@ -320,14 +320,7 @@ export default function App() {
     root.dataset.theme = settings.theme;
   }, [settings.theme]);
 
-  // Sync canonical and OpenGraph URL dynamically for SPA routes
-  useEffect(() => {
-    const cleanUrl = `${window.location.origin}${window.location.pathname}`;
-    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (canonical) canonical.href = cleanUrl;
-    const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
-    if (ogUrl) ogUrl.content = cleanUrl;
-  }, []);
+  // Keep https://pilotbiz.site as the canonical & OpenGraph URL set in index.html
 
   const [isSampleMode, setIsSampleMode] = useState<boolean>(() => {
     try {
